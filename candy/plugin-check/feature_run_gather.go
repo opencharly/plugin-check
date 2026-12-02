@@ -154,23 +154,18 @@ func pluginCheckRunFeatureLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec
 	sp := pluginResolveVmSpec(rp, vmName)
 
 	user := vmshared.ResolveCloudInitSSHUser(sp)
-	port, err := deploykit.ResolveVmSshPort(ctx, sp, domainID)
+	// The guest's ssh host port is the deployment's realized `ssh` publication (D-PUB-1), read
+	// from its state by pluginLoadVmCheckPlans — a check reads it, never resolves a new one.
+	plan, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, domainID)
 	if err != nil {
 		return kit.CheckRunReply{}, err
 	}
 
-	plan, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, port)
-	if err != nil {
-		return kit.CheckRunReply{}, err
-	}
-
-	// The deployed auto-forward allocations (guest port → host port) the vm entity's
-	// port_forwards were resolved to at vm-create — the source of the VM venue's
-	// HOST_PORT:<guest> runtime vars and the mcp_provide URL host-port rewrite. Nil on
-	// a missing overlay (the check degrades to the pre-forwarded-var behaviour). Keyed
-	// by the DOMAIN identity ("vm:"+domainID — the vm-create write key), matching
-	// ResolveVmSshPort's own LookupKey.
-	forwards := vmForwardedPortAllocations(ex, ctx, domainID)
+	// The deployment's realized publications (guest port → host port, D-PUB-3): the source of
+	// the VM venue's HOST_PORT:<guest> runtime vars and the mcp_provide URL host-port rewrite.
+	// Nil on a missing overlay (the check degrades to the pre-forwarded-var behaviour). Keyed by
+	// the deploy identity (domainID).
+	forwards := vmForwardedPortAllocations(ex, ctx, domainID, vmAuthoredProvide(tree, nestedLeaf, req.Name, vmName))
 
 	host := "127.0.0.1"
 	var executor deploykit.DeployExecutor = &kit.SSHExecutor{Host: kit.VmSshAlias(domainID), ConnectTimeout: 10}

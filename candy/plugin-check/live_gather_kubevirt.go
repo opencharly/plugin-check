@@ -15,7 +15,7 @@ import (
 // like a vm: candy/plugin-kubevirt's PrepareVenue opens the managed `virtctl port-forward`
 // and publishes the Host stanza under `kit.VmSshAlias(VmDomainIdentity(deploy))`, so the
 // executor + readiness gate are the SAME managed-alias SSHExecutor the vm arm uses. Unlike
-// the vm arm there is no libvirt domain, no `port_forwards` allocation table, and no
+// the vm arm there is no libvirt domain, no guest-port publication table beyond ssh, and no
 // `VirtualMachineSnapshot` — the plan comes straight off the kubevirt deploy node.
 func pluginCheckLiveKubeVirt(ex *sdk.Executor, ctx context.Context, rp *spec.ResolvedProject, tree map[string]spec.DeployNode, dir string, req spec.CheckRunRequest) (kit.CheckRunReply, error) {
 	entry, ok := tree[req.Name]
