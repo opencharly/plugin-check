@@ -33,6 +33,10 @@ import (
 	"github.com/opencharly/spec/spec"
 )
 
+// loadVmDeployConfig reads the per-host deploy document; a var so a test can stand in a recorded
+// vm deployment.
+var loadVmDeployConfig = loaderkit.LoadHostDeployConfigViaExecutor
+
 // vmForwardedPortAllocations reads a VM deployment's published guest ports (guest port to host
 // port): its realized `publication` records from the per-host deploy overlay (plugin-side, the
 // same reverse-channel read the deploy-vm / vm plugins use), joined with the endpoints its
@@ -41,7 +45,7 @@ import (
 // missing entry degrades to nil: the same swallow-and-continue contract as the deployed-state
 // reads in pluginLoadVmCheckPlans.
 func vmForwardedPortAllocations(ex *sdk.Executor, ctx context.Context, domainID string, provide *spec.Provide) map[string]int {
-	dc, err := loaderkit.LoadHostDeployConfigViaExecutor(ctx, ex)
+	dc, err := loadVmDeployConfig(ctx, ex)
 	if err != nil || dc == nil {
 		return nil
 	}
