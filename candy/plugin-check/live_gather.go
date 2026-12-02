@@ -367,7 +367,7 @@ func pluginResolveVmTarget(tree map[string]spec.DeployNode, name string) (vmName
 // rp.Templates.VM map — the plugin-side replacement for charly/check_cmd.go's
 // resolveVmViaPlugin(uf.VM[vmName]): the raw JSON body is byte-identical to what a fresh core
 // decode of the SAME template would produce, and vmshared.VmSpec IS spec.ResolvedVm (the wire
-// type ResolveCloudInitSSHUser/vmHostdevCount/ResolveVmSshPort already consume), so no new
+// type ResolveCloudInitSSHUser/vmHostdevCount already consume), so no new
 // mechanism is needed — a direct decode.
 func pluginResolveVmSpec(rp *spec.ResolvedProject, vmName string) *vmshared.VmSpec {
 	raw, ok := templateBody(rp, "vm", vmName)
@@ -447,9 +447,9 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 				if entry.VmState.SSHUser != "" {
 					outUser = entry.VmState.SSHUser
 				}
-				if entry.VmState.SSHPort > 0 {
-					outPort = entry.VmState.SSHPort
-				}
+			}
+			if rec, published := entry.Publication["ssh"]; published && rec.Port > 0 {
+				outPort = rec.Port
 			}
 		}
 	}
@@ -480,23 +480,21 @@ func pluginCheckLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec.ResolvedP
 	sp := pluginResolveVmSpec(rp, vmName)
 
 	user := vmshared.ResolveCloudInitSSHUser(sp)
-	port, err := deploykit.ResolveVmSshPort(ctx, sp, domainID)
+	// The guest's ssh host port is the deployment's realized `ssh` publication (D-PUB-1), read
+	// from its state by pluginLoadVmCheckPlans — a check reads it, never resolves a new one.
+	plan, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, 0)
 	if err != nil {
 		return kit.CheckRunReply{}, err
 	}
-
-	plan, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, port)
-	if err != nil {
-		return kit.CheckRunReply{}, err
+	if port == 0 {
+		return kit.CheckRunReply{}, fmt.Errorf("vm %q has no recorded ssh publication — deploy it first (`charly deploy add`)", domainID)
 	}
 
-	// The deployed auto-forward allocations (guest port → host port) the vm entity's
-	// port_forwards were resolved to at vm-create — the source of the VM venue's
-	// HOST_PORT:<guest> runtime vars and the mcp_provide URL host-port rewrite. Nil on
-	// a missing overlay (the check degrades to the pre-forwarded-var behaviour). Keyed
-	// by the DOMAIN identity ("vm:"+domainID — the vm-create write key), matching
-	// ResolveVmSshPort's own LookupKey.
-	forwards := vmForwardedPortAllocations(ex, ctx, domainID)
+	// The deployment's realized publications (guest port → host port, D-PUB-3): the source of
+	// the VM venue's HOST_PORT:<guest> runtime vars and the mcp_provide URL host-port rewrite.
+	// Nil on a missing overlay (the check degrades to the pre-forwarded-var behaviour). Keyed by
+	// the deploy identity (domainID).
+	forwards := vmForwardedPortAllocations(ex, ctx, domainID, vmAuthoredProvide(tree, nestedLeaf, req.Name, vmName))
 
 	host := "127.0.0.1"
 	var executor deploykit.DeployExecutor = &kit.SSHExecutor{Host: kit.VmSshAlias(domainID), ConnectTimeout: 10}

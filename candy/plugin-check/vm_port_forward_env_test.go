@@ -111,3 +111,20 @@ func TestHostRoutableMcpProvide(t *testing.T) {
 		t.Errorf("hostRoutableMcpProvide(nil forwards) = %#v, want the unrewritten template URL", got)
 	}
 }
+
+// The endpoints a VM's publications name come from its AUTHORED node: the nested leaf when the
+// check targets a nested member, else the project deploy node; nil when neither provides.
+func TestVmAuthoredProvide(t *testing.T) {
+	leafProvide := &spec.Provide{}
+	treeProvide := &spec.Provide{}
+	tree := map[string]spec.DeployNode{"k3s-vm": {From: "k3s-template", Provide: treeProvide}}
+	if got := vmAuthoredProvide(tree, &spec.DeployNode{Provide: leafProvide}, "k3s-vm", "k3s-template"); got != leafProvide {
+		t.Fatal("a nested leaf's provide must win")
+	}
+	if got := vmAuthoredProvide(tree, nil, "k3s-vm", "k3s-template"); got != treeProvide {
+		t.Fatalf("the project deploy node's provide: got %p, want %p", got, treeProvide)
+	}
+	if got := vmAuthoredProvide(map[string]spec.DeployNode{}, nil, "nope", "nope"); got != nil {
+		t.Fatal("no authored node must be nil")
+	}
+}

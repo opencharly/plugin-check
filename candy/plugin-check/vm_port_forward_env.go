@@ -3,13 +3,12 @@ package check
 // vm_port_forward_env.go — the VM venue's substrate-neutral runtime vars + MCP endpoint
 // threading (the plugin-side twin of the container-venue container-inspection leg, R3):
 //
-// mergeVmForwardedHostPortVars: a VM's declared network.port_forwards entries do NOT exist
-// as HOST_PORT:<guest> runtime vars (only container venues have a container-inspection
-// leg; sdk/kit checkvars.go's mergeRuntimeVars). The auto-allocated host ports ARE
-// persisted (VmDeployState.PortForwards, written at vm-create by plugin-vm's
-// resolveVmPortForwards), so the VM live-gather threads them into the check env vars
-// itself — the same "${HOST_PORT:<guest>}" grammar a pod bed's addr:/http:/port checks
-// use, now resolved for VM beds too.
+// mergeVmForwardedHostPortVars: a VM's published endpoints do NOT exist as HOST_PORT:<guest>
+// runtime vars (only container venues have a container-inspection leg; sdk/kit checkvars.go's
+// mergeRuntimeVars). Their realized host ports ARE persisted — the deployment's `publication`
+// record (D-PUB-3), joined with the endpoints the node provides (`provide: endpoint`, plus the
+// guest's `ssh`) for each guest port — so the VM live-gather threads them into the check env
+// vars itself: the same "${HOST_PORT:<guest>}" grammar a pod bed's addr:/http:/port checks use.
 //
 // hostRoutableMcpProvide: the env's mcp_provide declaration (spec.CheckEnv.MCPProvide,
 // seeded by pluginResolveVmMcpProvide from the vm template's raw body) carries the GUEST-
@@ -17,8 +16,8 @@ package check
 // mcp: verb dials from the HOST, where the guest loopback is only reachable through the
 // vm's forwarded port — and plugin-mcp's fromEnv-loopback rule deliberately skips the
 // endpoint rewrite (a host-local URL is dialed as-is; a VM with a fixed "18765:18765"
-// forward IS reachable at 127.0.0.1:18765). For an auto: allocation the host port is NOT
-// the guest port, so the seed rewrites the URL to the allocated host port — the same
+// forward IS reachable at 127.0.0.1:18765). For a derived or `auto` publication the host port is
+// NOT the guest port, so the seed rewrites the URL to the published host port — the same
 // "guest address to host-routable address" translation the container label path performs
 // via ResolveEndpoint, done at the only place that knows both the template URL and the
 // persisted allocation.
@@ -29,29 +28,47 @@ import (
 	"strconv"
 
 	"github.com/opencharly/sdk"
+	"github.com/opencharly/sdk/deploykit"
 	"github.com/opencharly/sdk/loaderkit"
 	"github.com/opencharly/spec/spec"
 )
 
-// vmForwardedPortAllocations reads a VM domain's persisted auto-forward allocations
-// (guest port to allocated host port) from the per-host deploy overlay, plugin-side
-// (loaderkit.ResolveVmStateViaExecutor — the same reverse-channel read the deploy-vm /
-// vm plugins use). domainID is the per-deploy DOMAIN identity (vm-create persists the
-// state under the "vm:"+domainID deploy key — the same key ResolveVmSshPort reads).
-// A nil overlay / missing entry degrades to nil: the same swallow-and-continue contract
-// as the deployed-state reads in pluginLoadVmCheckPlans.
-func vmForwardedPortAllocations(ex *sdk.Executor, ctx context.Context, domainID string) map[string]int {
-	vs, err := loaderkit.ResolveVmStateViaExecutor(ctx, ex, domainID)
-	if err != nil || vs == nil {
+// vmForwardedPortAllocations reads a VM deployment's published guest ports (guest port to host
+// port): its realized `publication` records from the per-host deploy overlay (plugin-side, the
+// same reverse-channel read the deploy-vm / vm plugins use), joined with the endpoints its
+// AUTHORED node provides (deploykit.PublishedGuestPorts — the one join plugin-kube's kubeconfig
+// rewrite shares). domainID is the deploy identity the record is keyed by. A nil overlay /
+// missing entry degrades to nil: the same swallow-and-continue contract as the deployed-state
+// reads in pluginLoadVmCheckPlans.
+func vmForwardedPortAllocations(ex *sdk.Executor, ctx context.Context, domainID string, provide *spec.Provide) map[string]int {
+	dc, err := loaderkit.LoadHostDeployConfigViaExecutor(ctx, ex)
+	if err != nil || dc == nil {
 		return nil
 	}
-	return vs.PortForwards
+	entry, ok := dc.LookupKey(domainID)
+	if !ok {
+		return nil
+	}
+	return deploykit.PublishedGuestPorts(entry.Publication, provide)
+}
+
+// vmAuthoredProvide returns the `provide:` the VM deployment's AUTHORED node declares (the
+// nested leaf when the check targets a nested member, else the project deploy node) — the
+// endpoints its publications name. Nil when none is found.
+func vmAuthoredProvide(tree map[string]spec.DeployNode, nestedLeaf *spec.DeployNode, name, vmName string) *spec.Provide {
+	if nestedLeaf != nil {
+		return nestedLeaf.Provide
+	}
+	if node, ok, err := deploykit.FindVmDeployNode(tree, name, vmName); err == nil && ok {
+		return node.Provide
+	}
+	return nil
 }
 
 // mergeVmForwardedHostPortVars augments env with the VM's forwarded-port runtime vars:
-// "HOST_PORT:<guest>" = "<allocated host port>" for every auto: allocation — the VM
-// analogue of the container-inspection leg's HOST_PORT:<container-port> entries. A fixed
-// forward needs no var (the guest port IS the host port). A nil forwards map is a no-op.
+// "HOST_PORT:<guest>" = "<published host port>" for every published guest port — the VM analogue
+// of the container-inspection leg's HOST_PORT:<container-port> entries. A nil forwards map is a
+// no-op.
 func mergeVmForwardedHostPortVars(env map[string]string, forwards map[string]int) {
 	for guest, host := range forwards {
 		if host <= 0 {
@@ -62,9 +79,9 @@ func mergeVmForwardedHostPortVars(env map[string]string, forwards map[string]int
 }
 
 // hostRoutableMcpProvide returns the VM template's mcp_provide declarations with every
-// loopback URL whose port has a persisted auto-forward rewritten to the allocated host
-// port (the host-reachable address of the guest's MCP server). A declaration whose port is
-// not forwarded (or forwarded fixed) is returned unchanged — the verb's loopback rule
+// loopback URL whose port is published rewritten to its published host port (the host-reachable
+// address of the guest's MCP server). A declaration whose port is not published is returned
+// unchanged — the verb's loopback rule
 // already dials it as-is. A nil forwards map (no state) returns the declarations unchanged.
 func hostRoutableMcpProvide(rp *spec.ResolvedProject, vmName string, forwards map[string]int) []spec.CandyMCPProvide {
 	provides := pluginResolveVmMcpProvide(rp, vmName)

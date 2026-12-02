@@ -237,7 +237,8 @@ check-addcandy-pin-honoured:
       R10 witness for opencharly/plugin-check#112. The plan step drives the child `check live` phase
       of a deploy whose `add_candy:` pins layer-direnv at the NEWER of two coordinates the same
       project references, and requires the phase to compose the PINNED plan — proven by the command
-      reaching the venue readiness gate, which it can only do when the pin is resolvable. Before the
+      reaching the venue (the undeployed VM is then refused for having no recorded `ssh`
+      publication, D-PUB-3), which it can only do when the pin is resolvable. Before the
       fix the phase never materialized the pinned coordinate and refused with the #113 guard naming
       the older one, so this step fails.
     plan:
@@ -247,7 +248,7 @@ check-addcandy-pin-honoured:
         id: addcandy-pin-is-a-candidate
         exit_status: 1
         stderr:
-          - contains: is not up / SSH-reachable
+          - contains: has no recorded ssh publication
         context: [runtime]
         command:
           command: cd testdata/addcandy-pin-fixture && ${CHARLY_BIN} check live pin-child
