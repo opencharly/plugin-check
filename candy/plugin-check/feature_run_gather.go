@@ -156,12 +156,9 @@ func pluginCheckRunFeatureLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec
 	user := vmshared.ResolveCloudInitSSHUser(sp)
 	// The guest's ssh host port is the deployment's realized `ssh` publication (D-PUB-1), read
 	// from its state by pluginLoadVmCheckPlans — a check reads it, never resolves a new one.
-	plan, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, 0)
+	plan, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, domainID)
 	if err != nil {
 		return kit.CheckRunReply{}, err
-	}
-	if port == 0 {
-		return kit.CheckRunReply{}, fmt.Errorf("vm %q has no recorded ssh publication — deploy it first (`charly deploy add`)", domainID)
 	}
 
 	// The deployment's realized publications (guest port → host port, D-PUB-3): the source of

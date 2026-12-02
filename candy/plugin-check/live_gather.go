@@ -418,9 +418,12 @@ func pluginVmHostdevCount(sp *vmshared.VmSpec) int {
 
 // pluginLoadVmCheckPlans aggregates the VM deployment's check plan from the project tree, the
 // per-machine deploy overlay, and add_candy deploy-scope steps — the port of
-// charly/check_cmd.go's CheckLiveCmd.loadVmCheckPlans.
-func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.ResolvedProject, tree map[string]spec.DeployNode, name, vmName string, nestedLeaf *spec.DeployNode, user string, port int) (plan []spec.Step, outUser string, outPort int, err error) {
-	outUser, outPort = user, port
+// charly/check_cmd.go's CheckLiveCmd.loadVmCheckPlans. The guest's ssh host port is the
+// deployment's recorded `ssh` publication (D-PUB-3); a vm with none is refused here, once for
+// every caller, and only AFTER the plan (add_candy pins included) has composed. domainID names
+// the deployment in that refusal.
+func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.ResolvedProject, tree map[string]spec.DeployNode, name, vmName string, nestedLeaf *spec.DeployNode, user, domainID string) (plan []spec.Step, outUser string, outPort int, err error) {
+	outUser = user
 	var projectPlan, localPlan []spec.Step
 	var addCandies []string
 	if nestedLeaf != nil {
@@ -470,6 +473,9 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 	if expanded, eErr := expandPlanIncludes(rp, plan); eErr == nil {
 		plan = expanded
 	}
+	if outPort == 0 {
+		return nil, "", 0, fmt.Errorf("vm %q has no recorded ssh publication — deploy it first (`charly deploy add`)", domainID)
+	}
 	return plan, outUser, outPort, nil
 }
 
@@ -482,12 +488,9 @@ func pluginCheckLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec.ResolvedP
 	user := vmshared.ResolveCloudInitSSHUser(sp)
 	// The guest's ssh host port is the deployment's realized `ssh` publication (D-PUB-1), read
 	// from its state by pluginLoadVmCheckPlans — a check reads it, never resolves a new one.
-	plan, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, 0)
+	plan, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, domainID)
 	if err != nil {
 		return kit.CheckRunReply{}, err
-	}
-	if port == 0 {
-		return kit.CheckRunReply{}, fmt.Errorf("vm %q has no recorded ssh publication — deploy it first (`charly deploy add`)", domainID)
 	}
 
 	// The deployment's realized publications (guest port → host port, D-PUB-3): the source of
