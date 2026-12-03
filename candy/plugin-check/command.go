@@ -16,9 +16,8 @@ import (
 // CLI grammar (the CheckCmd kong tree) + the output formatting; the composite host-serving Mechanisms
 // it cannot perform (venue construction + OCI-label plan extraction + registry verb dispatch) stay in
 // core, reached over the remaining HostBuild seams (cli / check-load-plugins /
-// check-bed-gpu-prereq) + InvokeProvider peer dispatch — the former generic "check-run" HostBuild
-// seam is DELETED (K-wave 2 cone R4: every mode now dispatches to this plugin's OWN bodies, see
-// hostCheckRunCtx below), and the post-run prune reads its retention from the local document's
+// check-bed-gpu-prereq) + InvokeProvider peer dispatch; every mode dispatches to this plugin's OWN
+// bodies (see hostCheckRunCtx below), and the post-run prune reads its retention from the local document's
 // section.operations.retention (kit.LocalRetention, DESIGN D-STORE-16). command:check is COMPILED-IN
 // and dispatches exactly ONE `charly check …`
 // invocation per process, so the reverse-channel executor is stashed in a package var at
@@ -205,14 +204,13 @@ func childEnvForReq(ctx context.Context, explicit map[string]string) map[string]
 	return nil
 }
 
-// hostRetention runs the SHARED check-run prune engine, now owned by candy/plugin-clean
-// (K1-alpha core-minimization relocation — retention.go, reached via verb:retention). The
-// harness dispatcher defers a {Check:true, Dir} call so `.check/<name>/` is trimmed to the local
+// hostRetention runs the SHARED check-run prune engine candy/plugin-clean owns (retention.go,
+// reached via verb:retention). The harness dispatcher defers a {Check:true, Dir} call so `.check/<name>/` is trimmed to the local
 // document's retention.check_run after a run. This plugin (like plugin-clean's own CLI) reads that
 // section through kit.LocalRetention (DESIGN D-STORE-16: "Every command that prunes reads that one
 // section"), then reaches candy/plugin-clean's verb:retention over the PLUGIN↔PLUGIN
 // InvokeProvider peer-dispatch leg (F10) with it as RetentionRequest.Retention. An unreadable
-// section is an error, so the prune is skipped rather than run as if nothing were set. The plugin
+// section is an error, so the prune is skipped rather than run as if the section set nothing. The plugin
 // prints the "Pruned N (retention.check_run=K)" line from reply.CheckPaths and the applied
 // retention the reply echoes.
 func hostRetention(ex *sdk.Executor, ctx context.Context, req spec.RetentionRequest) (spec.RetentionReply, error) {

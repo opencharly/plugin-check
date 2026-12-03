@@ -73,7 +73,7 @@ func TestHostRetention_SendsLocalRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := hostRetention(ex, ctx, spec.RetentionRequest{Check: true, Dir: dir}); err == nil {
-		t.Fatal("an unreadable section must be an error, never a prune run as if nothing were set")
+		t.Fatal("an unreadable section must be an error, never a prune run as if the section set nothing")
 	}
 	if len(capture.reqs) != 2 {
 		t.Fatalf("an unreadable section sent a request: %+v", capture.reqs)
