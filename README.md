@@ -46,5 +46,5 @@ Compose the plugin candy in a box's `candy:` list:
 ## Related
 
 - Owning skill: `/charly-check:check` — the `charly check` reference.
-- `/charly-internals:agents` — how the beds drive agent grading.
+- `/charly-internals:bed-runs` — how a bed is run and its verdict read.
 - [`opencharly/charly`](https://github.com/opencharly/charly) — the charly CLI.

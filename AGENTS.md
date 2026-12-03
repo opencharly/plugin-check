@@ -26,8 +26,8 @@ Canonical files:
 - `/charly-check:check` — every `charly check` mode, plan authoring, disposable
   beds, R10 runs, agent grading. Load before changing the command tree or the
   bed-runner.
-- `/charly-internals:agents` — how the beds drive agent grading and fresh
-  validator sessions.
+- `/charly-internals:bed-runs` — how a bed is run and its verdict read;
+  `/charly-internals:delegation` — fresh validator sessions.
 - `/charly-internals:plugin` — the plugin authoring reference: the `plugin:`
   block, the `command` provider class, the per-plugin CUE-schema contract.
 - `/charly-internals:git-workflow` — before any git/PR action.
