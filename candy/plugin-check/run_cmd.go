@@ -76,13 +76,12 @@ func (c *CheckRunCmd) Run() error {
 		return err
 	}
 
-	// Reusable-artifact retention: after the run completes (any path), trim .check to
-	// defaults.keep_check_runs via the shared "retention" host seam (pruneCheckRuns
-	// STAYS core — multi-caller). The host resolves the keep-count; the plugin prints
-	// the pruned line. NOTES.md is always preserved; keep_check_runs 0/absent disables.
+	// Reusable-artifact retention: after the run completes (any path), trim .check to the local
+	// document's section.operations.retention.check_run via candy/plugin-clean's verb:retention
+	// (hostRetention). NOTES.md is always preserved; an absent check_run disables the prune.
 	defer func() {
 		if reply, e := hostRetention(ex, ctx, spec.RetentionRequest{Check: true, Dir: cwd}); e == nil && len(reply.CheckPaths) > 0 {
-			fmt.Fprintf(os.Stderr, "Pruned %d old check run artifact(s) (keep_check_runs=%d)\n", len(reply.CheckPaths), reply.KeepCheckRuns)
+			fmt.Fprintf(os.Stderr, "Pruned %d old check run artifact(s) (retention.check_run=%d)\n", len(reply.CheckPaths), appliedCheckRuns(reply))
 		}
 	}()
 
