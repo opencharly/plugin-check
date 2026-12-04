@@ -426,10 +426,11 @@ type vmCheckPlans struct {
 	Candy  []spec.Step
 }
 
-// All is every step of both sections, for the readers that look at the whole plan (the
-// empty-plan test and the host-variable resolution).
+// All is every step of both sections, the deployment's own first and then the added
+// candies', for the readers that look at the whole plan (the empty-plan test and the
+// host-variable resolution).
 func (p vmCheckPlans) All() []spec.Step {
-	return append(append([]spec.Step(nil), p.Candy...), p.Deploy...)
+	return append(append([]spec.Step(nil), p.Deploy...), p.Candy...)
 }
 
 // Set sections the plan for the staged walk: the added candies' steps in Candy, the

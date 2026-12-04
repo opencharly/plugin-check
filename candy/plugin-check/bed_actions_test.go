@@ -104,8 +104,10 @@ func TestVmCheckPlansSectionAddCandyStepsOutOfBedActions(t *testing.T) {
 	if len(set.Candy) != 1 || len(set.Candy[0].Plan) != 1 || set.Candy[0].Plan[0].ID != "candy-install" {
 		t.Fatalf("Candy must hold the add_candy steps, got %+v", set.Candy)
 	}
-	if got := len(plans.All()); got != 2 {
-		t.Errorf("All() = %d steps, want both sections (2)", got)
+	// All keeps the order the plan had before it was sectioned: the deployment's own steps,
+	// then the added candies'.
+	if all := plans.All(); len(all) != 2 || all[0].ID != "bed-action" || all[1].ID != "candy-install" {
+		t.Errorf("All() = %+v, want the deployment's step then the added candy's", all)
 	}
 	if none := (vmCheckPlans{Deploy: []spec.Step{own}}).Set("vm:check-x"); len(none.Candy) != 0 {
 		t.Errorf("a bed without add_candy: steps carries no Candy section, got %+v", none.Candy)
