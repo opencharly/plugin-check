@@ -31,6 +31,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/opencharly/plugin-check/candy/plugin-check/params"
 	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/deploykit"
 	"github.com/opencharly/sdk/loaderkit"
@@ -271,6 +272,12 @@ func buildRosterChains(beds []rosterBed) [][]rosterBed {
 // <bed>` uses, then applies the roster's expected-fail semantics.
 func runRosterBed(ex *sdk.Executor, ctx context.Context, b rosterBed, r *checkRoster) rosterBedOutcome {
 	opts := bedRunOpts{Vars: map[string]string{}, Cpus: r.CPU, Ram: r.RAM}
+	// A roster runs every bed at the declared default deadlines (schema/checkrun.cue).
+	deadlines, err := resolveBedDeadlines(params.CheckRunDeadlines{})
+	if err != nil {
+		return rosterBedOutcome{Bed: b.Name, ExpectedOK: b.ExpectedOK, Reason: err.Error()}
+	}
+	opts.Deadlines = deadlines
 	if len(r.Var) > 0 {
 		if v, err := parseRunVars(r.Var); err == nil {
 			opts.Vars = v
