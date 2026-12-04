@@ -773,6 +773,22 @@ var diagnosticAllowlist = []diagnosticAllowance{
 			"still fails on its own line.",
 	},
 	{
+		ID:       "ca-certificates-rehash-bundle",
+		Severity: severityWarning,
+		Match:    regexp.MustCompile(`^rehash: warning: skipping ca-certificates\.crt, it does not contain exactly one certificate or CRL$`),
+		Why: "Debian/Ubuntu's update-ca-certificates runs `openssl rehash` over /etc/ssl/certs, " +
+			"which also holds the multi-certificate bundle ca-certificates.crt that the same " +
+			"script writes; rehash names every file it cannot hash, so it prints this line " +
+			"whenever it re-hashes a directory that already contains the bundle — an upgrade of " +
+			"the ca-certificates package that adds or removes certificates (every cloud-image " +
+			"guest whose deploy upgrades it), or `update-ca-certificates --fresh`. A first " +
+			"install and a no-change run do not print it. The bundle is the package's own " +
+			"output and the hashes of every real certificate are written; nothing charly or a " +
+			"candy chooses removes the line short of not upgrading the package. Narrowly " +
+			"scoped to the exact sentence about the bundle, so a rehash warning naming any " +
+			"other file is still counted.",
+	},
+	{
 		ID:       "kubectl-node-role-master-deprecation",
 		Severity: severityWarning,
 		Match:    regexp.MustCompile(`^Warning: spec\.template\.spec\.affinity\.nodeAffinity\.requiredDuringSchedulingIgnoredDuringExecution\.nodeSelectorTerms\[[0-9]+\]\.matchExpressions\[[0-9]+\]\.key: node-role\.kubernetes\.io/master is use "node-role\.kubernetes\.io/control-plane" instead$`),
