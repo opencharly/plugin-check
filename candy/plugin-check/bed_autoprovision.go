@@ -57,10 +57,10 @@ func buildBedVm(d spec.CheckBedReply, list func(argv ...string) (spec.CliReply, 
 
 // buildCloneVm is the production seam (bed_run.go calls it) for a vm bed built from a base
 // bed's snapshot (`from: <base>:<snapshot>`): it asks whether the base holds the snapshot
-// BEFORE the build, provisions the base bed when it does not, and then builds ONCE. A build
-// that fails for a missing snapshot and is retried would record that failed attempt as a step
-// of this bed, so a bed that provisions its base could never pass; asking first keeps the
-// one build the bed records (D-CODE-1: no retry). A vm built from no snapshot just builds.
+// BEFORE the build, provisions the base bed when it does not, and then builds ONCE. Every build
+// is a step of this bed, so a build that fails for the missing snapshot fails the bed; asking
+// first keeps the one build the bed records (D-CODE-1: no retry). A vm built from no snapshot
+// just builds.
 func buildCloneVm(base, snapshot string, hasSnapshot func(vm, snapshot string) (bool, error), provision func(string) error, build func() error) error {
 	if snapshot != "" {
 		present, err := hasSnapshot(base, snapshot)

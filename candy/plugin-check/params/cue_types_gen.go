@@ -52,9 +52,8 @@ type CheckRosterInput struct {
 // overrides it (`--deadline-build`, `--deadline-realize`, `--deadline-check`,
 // `--deadline-teardown`). SELF-CONTAINED: it references no base def.
 //
-// The defaults are measured phase times with 3–4x headroom: a CachyOS pacstrap `vm build`
-// took 465 s, a layer-krun `deploy add` about 600 s, a `check live` 30 s to 3 min, a teardown
-// about 15 s.
+// Each default is at least twice the slowest step of its phase: a CachyOS pacstrap `vm build`
+// (build), a layer-krun `deploy add` (realize), a `check live` (check), a `vm destroy` (teardown).
 type CheckRunDeadlines struct {
 	// build — building an artifact: `box build`, `vm build`.
 	Build string `json:"build"`
