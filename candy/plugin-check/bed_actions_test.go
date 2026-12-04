@@ -89,9 +89,8 @@ func TestBedActionsAuthorizedNestedMemberOfDisposableParent(t *testing.T) {
 
 // A VM bed's add_candy: steps are the added candies' install timeline, which the deploy already
 // applied: the staged walk runs only the Deploy section's run: steps as bed actions, so those
-// steps belong in Candy. In Deploy they re-ran on the guest as the ssh user during check live
-// (check-krun-host-vm: layer-krun's root build steps failed "dubious ownership" and
-// "Permission denied").
+// steps belong in Candy. They are root build steps (layer-krun's, in check-krun-host-vm), which
+// fail as the ssh user that runs a check live, so they are never bed actions (D-DEP-3).
 func TestVmCheckPlansSectionAddCandyStepsOutOfBedActions(t *testing.T) {
 	own := spec.Step{Run: "the bed's own action", Op: spec.Op{ID: "bed-action"}}
 	added := spec.Step{Run: "an added candy's install step", Op: spec.Op{ID: "candy-install"}}
@@ -104,8 +103,8 @@ func TestVmCheckPlansSectionAddCandyStepsOutOfBedActions(t *testing.T) {
 	if len(set.Candy) != 1 || len(set.Candy[0].Plan) != 1 || set.Candy[0].Plan[0].ID != "candy-install" {
 		t.Fatalf("Candy must hold the add_candy steps, got %+v", set.Candy)
 	}
-	// All keeps the order the plan had before it was sectioned: the deployment's own steps,
-	// then the added candies'.
+	// All is the whole plan in its one order: the deployment's own steps, then the added
+	// candies'.
 	if all := plans.All(); len(all) != 2 || all[0].ID != "bed-action" || all[1].ID != "candy-install" {
 		t.Errorf("All() = %+v, want the deployment's step then the added candy's", all)
 	}

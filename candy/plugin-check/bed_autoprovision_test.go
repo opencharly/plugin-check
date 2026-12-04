@@ -74,9 +74,9 @@ func TestAutoProvisionBaseGolden_ScansStepLog(t *testing.T) {
 }
 
 // The base bed's golden is provisioned by the binary that runs THIS bed, never a `charly` on
-// PATH: check-vm-clone failed `exec: "charly": executable file not found in $PATH` on a host
-// that runs a worktree build, and on a host with an installed charly it would have proved the
-// base with a different build (C10).
+// PATH (findCharlyForCheck: CHARLY_BIN, else this process): a worktree build has no `charly` on
+// PATH, and an installed charly is a different build, so the base is proven by the same build
+// that proves this bed (C10).
 func TestProvisionBaseGoldenRunUsesTheBedDriver(t *testing.T) {
 	dir := t.TempDir()
 	argsFile := filepath.Join(dir, "args")
