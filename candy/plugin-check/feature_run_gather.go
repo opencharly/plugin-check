@@ -156,10 +156,11 @@ func pluginCheckRunFeatureLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec
 	user := vmshared.ResolveCloudInitSSHUser(sp)
 	// The guest's ssh host port is the deployment's realized `ssh` publication (D-PUB-1), read
 	// from its state by pluginLoadVmCheckPlans — a check reads it, never resolves a new one.
-	plan, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, domainID)
+	plans, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, domainID)
 	if err != nil {
 		return kit.CheckRunReply{}, err
 	}
+	plan := plans.All()
 
 	// The deployment's realized publications (guest port → host port, D-PUB-3): the source of
 	// the VM venue's HOST_PORT:<guest> runtime vars and the mcp_provide URL host-port rewrite.
@@ -200,7 +201,7 @@ func pluginCheckRunFeatureLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec
 	if len(plan) == 0 {
 		return kit.CheckRunReply{NoSteps: true}, nil
 	}
-	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: "vm:" + vmName, Plan: plan}}}
+	set := plans.Set("vm:" + vmName)
 
 	envVars, hasRuntime := pluginResolverEnv(resolver)
 	envVars = withRunVars(envVars, req.Vars)

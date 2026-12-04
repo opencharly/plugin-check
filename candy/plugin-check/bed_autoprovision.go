@@ -5,25 +5,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 )
 
-// missingGoldenRe matches the sdk clone-enforcement error and extracts the base vm.
-// e.g.: vm "check-charly-omarchy-vm": snapshot "golden" does not exist; create with:
-//
-//	charly vm snapshot create check-charly-omarchy-vm golden
-var missingGoldenRe = regexp.MustCompile(`vm "([^"]+)": snapshot "golden" does not exist`)
-
-// logPathRe extracts the step log path from the runner's error summary
-// (the missing-golden detail lives in the log file, not the summary).
-var logPathRe = regexp.MustCompile(`log: (\S+)`)
-
-// provisionBaseGoldenRun runs the base bed's FRESH lane (captures the golden).
-// A var so a unit test can substitute a fake.
+// provisionBaseGoldenRun runs the base bed's FRESH lane (captures the golden) with the
+// binary that runs this bed (findCharlyForCheck: CHARLY_BIN, else this process), never a
+// `charly` looked up on PATH: the base run is part of this bed's proof, so it is driven by the
+// same build (C10). A var so a unit test can substitute a fake.
 var provisionBaseGoldenRun = func(baseBed string) error {
-	cmd := exec.Command("charly", "check", "run", baseBed)
+	cmd := exec.Command(findCharlyForCheck(), "check", "run", baseBed)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -89,47 +80,39 @@ func baseRunProgress(bed string) time.Time {
 // enforceable backstop — the guard prevents even spawning it for non-beds.
 func baseIsProvablyBed(name string) bool { return strings.HasPrefix(name, "check-") }
 
-// buildVmWithProvisionRetry IS the production seam (bed_run.go calls this): parse +
-// guard the missing-base-golden error, provision the parsed BASE bed (real name),
-// then retry build once. Unit tests exercise THIS function.
-func buildVmWithProvisionRetry(build func() error, provision func(string) error) error {
-	if err := build(); err == nil {
-		return nil
-	} else {
-		base, retry, perr := autoProvisionBaseGolden(err, map[string]bool{}, baseIsProvablyBed)
-		if perr != nil || !retry {
-			return err
+// buildCloneVm is the production seam (bed_run.go calls it) for a vm bed built from a base
+// bed's snapshot (`from: <base>:<snapshot>`): it asks whether the base holds the snapshot
+// BEFORE the build, provisions the base bed when it does not, and then builds ONCE. A build
+// that fails for a missing snapshot and is retried would record that failed attempt as a step
+// of this bed, so a bed that provisions its base could never pass; asking first keeps the
+// one build the bed records (D-CODE-1: no retry). A vm built from no snapshot just builds.
+func buildCloneVm(base, snapshot string, hasSnapshot func(vm, snapshot string) (bool, error), provision func(string) error, build func() error) error {
+	if snapshot != "" {
+		present, err := hasSnapshot(base, snapshot)
+		if err != nil {
+			return fmt.Errorf("asking whether %q holds snapshot %q: %w", base, snapshot, err)
 		}
-		if perr2 := provision(base); perr2 != nil {
-			return perr2
+		if !present {
+			if !baseIsProvablyBed(base) {
+				return fmt.Errorf("%q holds no snapshot %q, and %q is not a check bed this run may provision", base, snapshot, base)
+			}
+			if err := provision(base); err != nil {
+				return fmt.Errorf("provisioning base bed %q for snapshot %q: %w", base, snapshot, err)
+			}
 		}
-		return build()
 	}
+	return build()
 }
 
-// autoProvisionBaseGolden inspects a vm-build error: when it is the missing-base-
-// golden error it PARSEs the sdk-enforcement message (also scanning the referenced
-// step log — the runner error is the subcommand SUMMARY) + applies the guards
-// (cycle via visited, disposable via baseIsDisposable) and returns the parsed base
-// for the caller to provision. It does NOT provision itself.
-func autoProvisionBaseGolden(err error, visited map[string]bool, baseIsDisposable func(string) bool) (base string, retry bool, provisionErr error) {
-	haystack := err.Error()
-	if m := logPathRe.FindStringSubmatch(haystack); m != nil {
-		if data, rerr := os.ReadFile(m[1]); rerr == nil {
-			haystack += "\n" + string(data)
+// snapshotListed reports whether `charly vm snapshot list <vm>` output lists the snapshot:
+// a table row whose first field is its name (the header row is NAME …; a vm without
+// snapshots prints a `no snapshots` line, which lists none).
+func snapshotListed(listing, snapshot string) bool {
+	for _, line := range strings.Split(listing, "\n") {
+		f := strings.Fields(line)
+		if len(f) > 0 && f[0] == snapshot {
+			return true
 		}
 	}
-	m := missingGoldenRe.FindStringSubmatch(haystack)
-	if m == nil {
-		return "", false, nil
-	}
-	base = m[1]
-	if visited[base] {
-		return "", false, fmt.Errorf("auto-provision cycle detected at %q", base)
-	}
-	if baseIsDisposable != nil && !baseIsDisposable(base) {
-		return "", false, fmt.Errorf("auto-provision refused: base bed %q is not disposable", base)
-	}
-	visited[base] = true
-	return base, true, nil
+	return false
 }
