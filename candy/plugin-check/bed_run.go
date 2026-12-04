@@ -1218,19 +1218,10 @@ func runCheckBed(ctx context.Context, ex *sdk.Executor, name string, opts bedRun
 		// hoisted pre-run-cleanup block above, before persist.
 		// BASE AUTO-PROVISION: a bed built from a base bed's snapshot asks whether the
 		// base holds it, provisions the base bed's FRESH lane (which captures the
-		// snapshot) when it does not, and then builds once (buildCloneVm).
-		hasSnapshot := func(vm, snapshot string) (bool, error) {
-			reply, err := bedCli(ex, ctx, true, "vm", "snapshot", "list", vm)
-			if err != nil {
-				return false, err
-			}
-			if reply.ExitCode != 0 {
-				return false, fmt.Errorf("charly vm snapshot list %s exited %d", vm, reply.ExitCode)
-			}
-			return snapshotListed(reply.Stdout, snapshot), nil
-		}
+		// snapshot) when it does not, and then builds once (buildBedVm).
+		list := func(argv ...string) (spec.CliReply, error) { return bedCli(ex, ctx, true, argv...) }
 		provision := func(base string) error { return provisionBaseGoldenRun(base, opts.Deadlines) }
-		if err := buildCloneVm(d.VMTemplate, d.FromSnapshot, hasSnapshot, provision,
+		if err := buildBedVm(d, list, provision,
 			func() error { return stepEnv("vm-build", buildStepEnv(), vmBuildArgs(d.VMTemplate, d.FromSnapshot)...) },
 		); err != nil {
 			return fail("vm build %s: %w", d.VMTemplate, err)

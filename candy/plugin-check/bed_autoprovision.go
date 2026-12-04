@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/opencharly/spec/spec"
 )
 
 // provisionBaseGoldenRun realizes a clone's captured base (D-CAPTURE-2) by running the base
@@ -34,6 +36,24 @@ var provisionBaseGoldenRun = func(baseBed string, deadlines bedDeadlines) error 
 // charly check run itself REFUSES non-disposable beds, so the subprocess is the
 // enforceable backstop — the guard prevents even spawning it for non-beds.
 func baseIsProvablyBed(name string) bool { return strings.HasPrefix(name, "check-") }
+
+// buildBedVm builds a vm bed's VM. For a clone (`from: <base>:<snapshot>`) the loader splits
+// the ref: d.VMTemplate is the base vm entity, the one `vm build <base> --from-snapshot
+// <snapshot>` builds the clone from, and d.FromSnapshot is the bare snapshot name. The base
+// is asked for its snapshot through list (`charly vm snapshot list <base>`) before the build.
+func buildBedVm(d spec.CheckBedReply, list func(argv ...string) (spec.CliReply, error), provision func(string) error, build func() error) error {
+	hasSnapshot := func(vm, snapshot string) (bool, error) {
+		reply, err := list("vm", "snapshot", "list", vm)
+		if err != nil {
+			return false, err
+		}
+		if reply.ExitCode != 0 {
+			return false, fmt.Errorf("charly vm snapshot list %s exited %d", vm, reply.ExitCode)
+		}
+		return snapshotListed(reply.Stdout, snapshot), nil
+	}
+	return buildCloneVm(d.VMTemplate, d.FromSnapshot, hasSnapshot, provision, build)
+}
 
 // buildCloneVm is the production seam (bed_run.go calls it) for a vm bed built from a base
 // bed's snapshot (`from: <base>:<snapshot>`): it asks whether the base holds the snapshot

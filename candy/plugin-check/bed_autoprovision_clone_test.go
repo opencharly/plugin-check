@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/opencharly/spec/spec"
 )
 
 // A clone bed whose base holds no snapshot provisions the base FIRST and builds ONCE, so the
@@ -101,5 +103,40 @@ func TestBaseIsProvablyBed_RefusesNonBedNames(t *testing.T) {
 	}
 	if !baseIsProvablyBed("check-omarchy-pr-10138-vm") {
 		t.Fatal("a bed-shaped name must pass the guard")
+	}
+}
+
+// The call site: a clone bed's descriptor carries the base vm entity and the bare snapshot name
+// (the loader splits `from: check-vm-clone-base:golden` at its last colon). The base is asked for
+// the snapshot, the base bed is provisioned when it lacks it, and the clone is built once.
+func TestBuildBedVm_AsksTheBaseForItsSnapshot(t *testing.T) {
+	d := spec.CheckBedReply{IsVM: true, VMTemplate: "check-vm-clone-base", FromSnapshot: "golden", BedDomain: "check-vm-clone"}
+	for _, tc := range []struct {
+		listing         string
+		wantProvisioned []string
+	}{
+		{listing: "no snapshots\n", wantProvisioned: []string{"check-vm-clone-base"}},
+		{listing: "NAME    MODE      CREATED               REFCOUNT  DESCRIPTION\ngolden  external  2026-12-04T16:30:04Z  2\n"},
+	} {
+		var listed [][]string
+		var provisioned []string
+		builds := 0
+		list := func(argv ...string) (spec.CliReply, error) {
+			listed = append(listed, argv)
+			return spec.CliReply{Stdout: tc.listing}, nil
+		}
+		err := buildBedVm(d, list, func(base string) error { provisioned = append(provisioned, base); return nil }, func() error { builds++; return nil })
+		if err != nil {
+			t.Fatalf("buildBedVm: %v", err)
+		}
+		if len(listed) != 1 || strings.Join(listed[0], " ") != "vm snapshot list check-vm-clone-base" {
+			t.Errorf("listed = %q, want one `vm snapshot list check-vm-clone-base`", listed)
+		}
+		if strings.Join(provisioned, ",") != strings.Join(tc.wantProvisioned, ",") {
+			t.Errorf("provisioned = %q, want %q", provisioned, tc.wantProvisioned)
+		}
+		if builds != 1 {
+			t.Errorf("builds = %d, want exactly one", builds)
+		}
 	}
 }
