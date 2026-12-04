@@ -41,7 +41,7 @@ Compose the plugin candy in a box's `candy:` list:
   `command.go`, `check_cmd.go`, `run_cmd.go`, `live_cmd.go`, `feature_cmd.go`,
   the bed-runner (`bed_*.go`), `schema/checkroster.cue`, `cmd/serve/main.go`.
 - `charly.yml` — the root project manifest (`discover: candy`).
-- `.github/workflows/tag-on-merge.yml` — CalVer tag + `CHANGELOG/` on merge.
+- `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 
 ## Related
 

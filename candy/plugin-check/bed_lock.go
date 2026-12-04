@@ -18,7 +18,7 @@ package check
 // outside run, which is the whole point of the user-scoped key below.
 //
 // The image build lock made exactly this move for exactly this reason (opencharly/charly
-// CHANGELOG 2026.189.0437, "image build lock is user-scoped on the full ref (cross-project
+// `v2026.189.0437`, "image build lock is user-scoped on the full ref (cross-project
 // race)"): the key belongs to the resource that COLLIDES, never to the directory the command
 // happened to run from. A bed's colliding resource is its deploy identity, so the key is the BED
 // NAME, in the user cache beside the image locks — and `charly check stop <bed>` (stop_cmd.go),
