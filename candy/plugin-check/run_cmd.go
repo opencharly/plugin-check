@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/opencharly/plugin-check/candy/plugin-check/params"
 	"github.com/opencharly/spec/proc"
 	"github.com/opencharly/spec/spec"
 )
@@ -54,6 +55,13 @@ type CheckRunCmd struct {
 	Anchor    string   `name:"anchor" help:"check beds (VM): snapshot-anchored mode — revert this golden-disk snapshot before the checks (fresh lane captures it on_finalize)"`
 	KeepVenue bool     `name:"keep-venue" help:"check beds (VM): keep the VM venue between batch runs (forces --keep)"`
 	Vars      []string `name:"var" help:"check beds: per-run variable passthrough (key=value; repeatable)"`
+
+	// The per-phase deadlines of a bed run (D-PROTO-8). Empty takes the default
+	// schema/checkrun.cue declares; a value is a Go duration the same schema checks.
+	DeadlineBuild    string `name:"deadline-build" help:"check beds: the deadline of each build step (box build, vm build); default from schema/checkrun.cue"`
+	DeadlineRealize  string `name:"deadline-realize" help:"check beds: the deadline of each realize step (vm create, deploy add, update, …); default from schema/checkrun.cue"`
+	DeadlineCheck    string `name:"deadline-check" help:"check beds: the deadline of each check step (check live, check box, …); default from schema/checkrun.cue"`
+	DeadlineTeardown string `name:"deadline-teardown" help:"check beds: the deadline of each teardown step (vm destroy, remove, …); default from schema/checkrun.cue"`
 
 	// Mutually-exclusive target overrides (iterate: path).
 	Pod  string `name:"on-pod" xor:"target" help:"Override the iterate target with this pod deployment"`
@@ -194,6 +202,12 @@ func checkRunBedOpts(c *CheckRunCmd) (bedRunOpts, error) {
 	if err != nil {
 		return bedRunOpts{}, err
 	}
+	deadlines, err := resolveBedDeadlines(params.CheckRunDeadlines{
+		Build: c.DeadlineBuild, Realize: c.DeadlineRealize, Check: c.DeadlineCheck, Teardown: c.DeadlineTeardown,
+	})
+	if err != nil {
+		return bedRunOpts{}, err
+	}
 	return bedRunOpts{
 		Keep:          c.Keep || c.KeepVenue,
 		NoRebuild:     c.NoRebuild || c.Anchor != "",
@@ -201,6 +215,7 @@ func checkRunBedOpts(c *CheckRunCmd) (bedRunOpts, error) {
 		Anchor:        c.Anchor,
 		KeepVenue:     c.KeepVenue,
 		Vars:          vars,
+		Deadlines:     deadlines,
 	}, nil
 }
 

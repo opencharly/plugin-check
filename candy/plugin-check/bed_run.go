@@ -73,6 +73,10 @@ type bedRunOpts struct {
 	// `charly vm create --cpus/--ram` so a roster caps every VM bed it runs.
 	Cpus int
 	Ram  string
+
+	// Deadlines bound every step the runner runs over the host cli seam, by phase
+	// (D-PROTO-8; bed_deadlines.go).
+	Deadlines bedDeadlines
 }
 
 // stepResult captures one step's outcome for the summary.yml.
@@ -929,7 +933,9 @@ func runCheckBed(ctx context.Context, ex *sdk.Executor, name string, opts bedRun
 		if writeErr := os.WriteFile(logPath, []byte("status: RUNNING\ncommand: "+command+"\n"), 0o644); writeErr != nil {
 			fmt.Fprintf(os.Stderr, "charly check run %s: [%s] cannot initialize log %s: %v\n", name, stepName, logPath, writeErr)
 		}
-		reply, cerr := bedCliCombinedEnv(ex, ctx, env, argv...)
+		stepCtx, cancelStep := opts.Deadlines.withPhaseDeadline(ctx, argv)
+		reply, cerr := bedCliCombinedEnv(ex, stepCtx, env, argv...)
+		cancelStep()
 		dur := time.Since(t0)
 		logText := cliStepLog(reply)
 		// R10's "a warning is not a pass", MEASURED. Scan the retained log before deciding the
@@ -1210,13 +1216,22 @@ func runCheckBed(ctx context.Context, ex *sdk.Executor, name string, opts bedRun
 		// base off the ENTITY; every `charly vm …` that touches THIS domain passes
 		// --domain <BedDomain>. The pre-run `vm destroy --if-exists` now runs in the
 		// hoisted pre-run-cleanup block above, before persist.
-		// MISSING-GOLDEN AUTO-PROVISION (visited set scoped to this run): a clone
-		// bed whose base golden is absent provisions the base bed's FRESH lane
-		// (captures the golden) and retries the build once — R4: the manual
-		// "provision the base first" ordering is replaced by the runner.
-		if err := buildVmWithProvisionRetry(
+		// BASE AUTO-PROVISION: a bed built from a base bed's snapshot asks whether the
+		// base holds it, provisions the base bed's FRESH lane (which captures the
+		// snapshot) when it does not, and then builds once (buildCloneVm).
+		hasSnapshot := func(vm, snapshot string) (bool, error) {
+			reply, err := bedCli(ex, ctx, true, "vm", "snapshot", "list", vm)
+			if err != nil {
+				return false, err
+			}
+			if reply.ExitCode != 0 {
+				return false, fmt.Errorf("charly vm snapshot list %s exited %d", vm, reply.ExitCode)
+			}
+			return snapshotListed(reply.Stdout, snapshot), nil
+		}
+		provision := func(base string) error { return provisionBaseGoldenRun(base, opts.Deadlines) }
+		if err := buildCloneVm(d.VMTemplate, d.FromSnapshot, hasSnapshot, provision,
 			func() error { return stepEnv("vm-build", buildStepEnv(), vmBuildArgs(d.VMTemplate, d.FromSnapshot)...) },
-			provisionBaseGoldenRun,
 		); err != nil {
 			return fail("vm build %s: %w", d.VMTemplate, err)
 		}
