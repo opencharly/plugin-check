@@ -9,6 +9,7 @@ package check
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	"github.com/opencharly/sdk"
@@ -134,5 +135,21 @@ func TestArbiterAcquire_LeaseMarkerIsPerInvocation(t *testing.T) {
 	}
 	if a[envPreemptLeaseHeld] != "outer-a" {
 		t.Fatalf("bed A's marker = %q, want outer-a (bed B must not touch it)", a[envPreemptLeaseHeld])
+	}
+}
+
+// TestNewBedCfgDir_HeldUntilDone proves a bed's private deploy-config dir is held against
+// the stale-temp sweep for the whole run, and that done removes it.
+func TestNewBedCfgDir_HeldUntilDone(t *testing.T) {
+	dir, done, err := newBedCfgDir("check-x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !proc.TempIsHeld(dir) {
+		t.Fatalf("bed config dir %q must be held while the bed runs", dir)
+	}
+	done()
+	if _, serr := os.Stat(dir); !os.IsNotExist(serr) {
+		t.Fatalf("done must remove the bed config dir %q, stat = %v", dir, serr)
 	}
 }
