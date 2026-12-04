@@ -65,8 +65,26 @@ type bedSession struct {
 	// runEnv is the bed's per-invocation env map (shared by reference with the run ctx); the
 	// preempt-lease marker is set/cleared on it as the lease is acquired/released.
 	runEnv     spec.RunEnv
-	cfgDir     string // per-bed temp config dir; teardown RemoveAll ("" when an outer override is honored)
+	cfgDir     string // per-bed temp config dir ("" when an outer override is honored)
+	cfgDone    func() // removes cfgDir, unregisters it and drops its hold (newBedCfgDir)
 	repoOvPair string // the auto-added `<repo>=<dir>` pair, surfaced in the verdict
+}
+
+// newBedCfgDir creates the bed's private deploy-config dir in $TMPDIR. Every charly the bed
+// runs reads and writes it by PATH (CHARLY_DEPLOY_CONFIG) for the whole run, which can take
+// hours, so it is held (proc.MkdirTempHeld): charly's stale-temp sweep reaps any charly-*
+// entry that is neither held nor open, and nothing keeps a directory open. done removes the
+// dir, unregisters it from the signal cleanup, then drops the hold.
+func newBedCfgDir(bed string) (dir string, done func(), err error) {
+	dir, release, err := proc.MkdirTempHeld("", "charly-bed-cfg-"+bed+"-")
+	if err != nil {
+		return "", func() {}, err
+	}
+	return dir, func() {
+		_ = os.RemoveAll(dir)
+		proc.UnregisterTempCleanup(dir)
+		release()
+	}, nil
 }
 
 // release unwinds a session's acquired handles in REVERSE order (lease → env → domain locks →
@@ -95,7 +113,7 @@ func (s *bedSession) release(ctx context.Context, ex *sdk.Executor, ok bool) {
 		// Cancel BEFORE removing the state, so a cancellation failure leaves the overlay intact and
 		// the timer still able to work — the safe ordering of two operations that must both happen.
 		cancelBedEphemeralTimers(ctx, ex)
-		_ = os.RemoveAll(s.cfgDir)
+		s.cfgDone()
 	}
 	for i := len(s.domUnlock) - 1; i >= 0; i-- {
 		_ = s.domUnlock[i]()
@@ -348,6 +366,7 @@ func bedSetup(ctx context.Context, ex *sdk.Executor, bed, dir string) (spec.Chec
 	// later override would apply) — so it is threaded on the load ctx, not set in the process env.
 	env := spec.RunEnv{}
 	var cfgDir string
+	cfgDone := func() {}
 	pair := proc.SelfSuperprojectOverridePair(dir)
 	if pair != "" {
 		// A pre-existing outer override (an operator RDD override) is preserved as the base; the
@@ -367,11 +386,11 @@ func bedSetup(ctx context.Context, ex *sdk.Executor, bed, dir string) (spec.Chec
 		env[spec.DeployConfigEnv] = outer
 		cfgDir = "" // no temp dir to own/remove; teardown must not delete the operator's overlay
 	} else {
-		d, mkErr := os.MkdirTemp("", "charly-bed-cfg-"+bed+"-")
+		d, done, mkErr := newBedCfgDir(bed)
 		if mkErr != nil {
 			return spec.CheckBedReply{}, nil, nil, fmt.Errorf("check-bed setup: creating per-bed config dir: %w", mkErr)
 		}
-		cfgDir = d
+		cfgDir, cfgDone = d, done
 		env[spec.DeployConfigEnv] = filepath.Join(cfgDir, "charly.yml")
 	}
 	// The temp dir is created BEFORE the session exists, so every pre-session early return below
@@ -381,7 +400,7 @@ func bedSetup(ctx context.Context, ex *sdk.Executor, bed, dir string) (spec.Chec
 	cfgOwned := false
 	defer func() {
 		if !cfgOwned && cfgDir != "" {
-			_ = os.RemoveAll(cfgDir)
+			cfgDone()
 		}
 	}()
 
@@ -446,7 +465,7 @@ func bedSetup(ctx context.Context, ex *sdk.Executor, bed, dir string) (spec.Chec
 
 	bedDomain := spec.VmDomainIdentity(bed)
 	imageTag := bedRunImageTag(bed, calver)
-	s := &bedSession{runEnv: env, cfgDir: cfgDir}
+	s := &bedSession{runEnv: env, cfgDir: cfgDir, cfgDone: cfgDone}
 	cfgOwned = true // the session now owns the temp dir; its release removes it
 	if pair != "" {
 		s.repoOvPair = pair

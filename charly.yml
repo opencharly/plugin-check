@@ -253,3 +253,30 @@ check-addcandy-pin-honoured:
         command:
           command: cd testdata/addcandy-pin-fixture && ${CHARLY_BIN} check live pin-child
           in_container: false
+
+# A bed's private deploy-config dir is a charly-* temp that every charly the bed runs reads and
+# writes by path for the whole run. charly's stale-temp sweep reaps any charly-* entry that is
+# neither held nor open, so the bed must hold the dir (flock) while it runs. This bed's own check
+# step looks for its dir and fails if the dir is missing or not held.
+check-cfg-dir-held-app:
+  local:
+    description: bare kind:local template for the held-config-dir bed
+    candy: []
+
+check-cfg-dir-held:
+  local:
+    from: check-cfg-dir-held-app
+    host: local
+    disposable: true
+    description: >-
+      A disposable kind:local bed whose check step proves the bed's own private deploy-config dir
+      exists and is held (flock) while the bed runs, so charly's stale-temp sweep cannot reap it
+      under a live bed. Without the hold the step's non-blocking flock succeeds and the step fails.
+    plan:
+      - check: the bed's private deploy-config dir exists and is held while the bed runs
+        id: cfg-dir-held
+        exit_status: 0
+        context: [runtime]
+        command:
+          command: 'found=0; for d in /tmp/charly-bed-cfg-check-cfg-dir-held-*; do [ -d "$d" ] || continue; found=1; if flock -n "$d" true; then echo "unheld $d"; exit 1; fi; echo "held $d"; done; [ "$found" = 1 ]'
+          in_container: false
