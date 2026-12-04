@@ -20,10 +20,12 @@ var missingGoldenRe = regexp.MustCompile(`vm "([^"]+)": snapshot "golden" does n
 // (the missing-golden detail lives in the log file, not the summary).
 var logPathRe = regexp.MustCompile(`log: (\S+)`)
 
-// provisionBaseGoldenRun runs the base bed's FRESH lane (captures the golden).
-// A var so a unit test can substitute a fake.
+// provisionBaseGoldenRun runs the base bed's FRESH lane (captures the golden) with the
+// binary that runs this bed (findCharlyForCheck: CHARLY_BIN, else this process), never a
+// `charly` looked up on PATH: the base run is part of this bed's proof, so it is driven by the
+// same build (C10). A var so a unit test can substitute a fake.
 var provisionBaseGoldenRun = func(baseBed string) error {
-	cmd := exec.Command("charly", "check", "run", baseBed)
+	cmd := exec.Command(findCharlyForCheck(), "check", "run", baseBed)
 	if err := cmd.Start(); err != nil {
 		return err
 	}

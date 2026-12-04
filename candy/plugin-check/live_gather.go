@@ -416,13 +416,40 @@ func pluginVmHostdevCount(sp *vmshared.VmSpec) int {
 	return len(sp.Libvirt.Devices.Hostdevs)
 }
 
+// vmCheckPlans is a VM deployment's live plan in its two sections. Deploy is the deployment's
+// own steps (the project tree's and the per-machine overlay's): a bed-actions run executes its
+// run: steps (D-DEP-3). Candy is the deploy-scope steps of the candies it adds (add_candy:):
+// their run: steps are the install timeline the deploy already applied, which a verify-only
+// walk skips with or without bed actions (kit.PlanContext.BedActions).
+type vmCheckPlans struct {
+	Deploy []spec.Step
+	Candy  []spec.Step
+}
+
+// All is every step of both sections, the deployment's own first and then the added
+// candies', for the readers that look at the whole plan (the empty-plan test and the
+// host-variable resolution).
+func (p vmCheckPlans) All() []spec.Step {
+	return append(append([]spec.Step(nil), p.Deploy...), p.Candy...)
+}
+
+// Set sections the plan for the staged walk: the added candies' steps in Candy, the
+// deployment's own in Deploy.
+func (p vmCheckPlans) Set(origin string) *kit.LabelDescriptionSet {
+	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: origin, Plan: p.Deploy}}}
+	if len(p.Candy) > 0 {
+		set.Candy = []kit.LabeledDescription{{Origin: "add_candy:" + origin, Plan: p.Candy}}
+	}
+	return set
+}
+
 // pluginLoadVmCheckPlans aggregates the VM deployment's check plan from the project tree, the
 // per-machine deploy overlay, and add_candy deploy-scope steps — the port of
 // charly/check_cmd.go's CheckLiveCmd.loadVmCheckPlans. The guest's ssh host port is the
 // deployment's recorded `ssh` publication (D-PUB-3); a vm with none is refused here, once for
 // every caller, and only AFTER the plan (add_candy pins included) has composed. domainID names
 // the deployment in that refusal.
-func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.ResolvedProject, tree map[string]spec.DeployNode, name, vmName string, nestedLeaf *spec.DeployNode, user, domainID string) (plan []spec.Step, outUser string, outPort int, err error) {
+func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.ResolvedProject, tree map[string]spec.DeployNode, name, vmName string, nestedLeaf *spec.DeployNode, user, domainID string) (plans vmCheckPlans, outUser string, outPort int, err error) {
 	outUser = user
 	var projectPlan, localPlan []spec.Step
 	var addCandies []string
@@ -432,7 +459,7 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 	} else {
 		entry, ok, ferr := deploykit.FindVmDeployNode(tree, name, vmName)
 		if ferr != nil {
-			return nil, "", 0, fmt.Errorf("resolving project vm deploy plan for %q: %w", name, ferr)
+			return vmCheckPlans{}, "", 0, fmt.Errorf("resolving project vm deploy plan for %q: %w", name, ferr)
 		}
 		if ok {
 			projectPlan = entry.Plan
@@ -442,7 +469,7 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 	if dc, derr := loaderkit.LoadHostDeployConfigViaExecutor(ctx, ex); derr == nil && dc != nil {
 		entry, ok, ferr := deploykit.FindVmDeployNode(dc.Deploy, name, vmName)
 		if ferr != nil {
-			return nil, "", 0, fmt.Errorf("resolving local vm deploy state for %q: %w", name, ferr)
+			return vmCheckPlans{}, "", 0, fmt.Errorf("resolving local vm deploy state for %q: %w", name, ferr)
 		}
 		if ok {
 			localPlan = entry.Plan
@@ -456,27 +483,29 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 			}
 		}
 	}
-	plan = append(append([]spec.Step(nil), projectPlan...), localPlan...)
+	plans.Deploy = append(append([]spec.Step(nil), projectPlan...), localPlan...)
 	addSteps, addErr := candyAddSteps(rp, addCandies)
 	if addErr != nil {
 		// An unresolvable add_candy pin is an INFRA failure (the check never produced a
 		// verdict), not a failing check: the child's plan cannot be built from what this
 		// deployment named. See candyAddSteps' version guard.
-		return nil, "", 0, addErr
+		return vmCheckPlans{}, "", 0, addErr
 	}
-	plan = append(plan, addSteps...)
+	plans.Candy = addSteps
 	// include: steps splice at collect time (the include primitive's contract) — the
 	// check-project projection expands them, and the live gather must too, or a residual
 	// include: step reaches the walk and no-ops as a skip ("include expanded at collect
 	// time") with its referenced steps never executing. Best-effort like the projection:
 	// an unresolvable include keeps the raw plan (the residual step then skips as before).
-	if expanded, eErr := expandPlanIncludes(rp, plan); eErr == nil {
-		plan = expanded
+	for _, sec := range []*[]spec.Step{&plans.Deploy, &plans.Candy} {
+		if expanded, eErr := expandPlanIncludes(rp, *sec); eErr == nil {
+			*sec = expanded
+		}
 	}
 	if outPort == 0 {
-		return nil, "", 0, fmt.Errorf("vm %q has no recorded ssh publication — deploy it first (`charly deploy add`)", domainID)
+		return vmCheckPlans{}, "", 0, fmt.Errorf("vm %q has no recorded ssh publication — deploy it first (`charly deploy add`)", domainID)
 	}
-	return plan, outUser, outPort, nil
+	return plans, outUser, outPort, nil
 }
 
 // pluginCheckLiveVM gathers the VM live check over SSH — the port of charly/check_cmd.go's
@@ -488,10 +517,11 @@ func pluginCheckLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec.ResolvedP
 	user := vmshared.ResolveCloudInitSSHUser(sp)
 	// The guest's ssh host port is the deployment's realized `ssh` publication (D-PUB-1), read
 	// from its state by pluginLoadVmCheckPlans — a check reads it, never resolves a new one.
-	plan, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, domainID)
+	plans, user, port, err := pluginLoadVmCheckPlans(ctx, ex, rp, tree, req.Name, vmName, nestedLeaf, user, domainID)
 	if err != nil {
 		return kit.CheckRunReply{}, err
 	}
+	plan := plans.All()
 
 	// The deployment's realized publications (guest port → host port, D-PUB-3): the source of
 	// the VM venue's HOST_PORT:<guest> runtime vars and the mcp_provide URL host-port rewrite.
@@ -550,7 +580,7 @@ func pluginCheckLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec.ResolvedP
 	// the baked VM plan (an isolated live invocation with only the record
 	// start/stop steps, bracketing the phases). The runner then executes only
 	// the injected steps.
-	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: "vm:" + vmName, Plan: plan}}}
+	set := plans.Set("vm:" + vmName)
 	set = wrapStepsFileSet(set, req.Plan, "vm:"+vmName)
 
 	// newPluginCheckRunner's VerbResolver reads THIS runner's live Exec() (a back-reference,

@@ -3,6 +3,7 @@ package check
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -69,5 +70,32 @@ func TestAutoProvisionBaseGolden_ScansStepLog(t *testing.T) {
 	}
 	if !retry || base != "check-snap-probe" {
 		t.Fatalf("the log-scan must recover the missing-golden signature (base=%q retry=%v)", base, retry)
+	}
+}
+
+// The base bed's golden is provisioned by the binary that runs THIS bed, never a `charly` on
+// PATH (findCharlyForCheck: CHARLY_BIN, else this process): a worktree build has no `charly` on
+// PATH, and an installed charly is a different build, so the base is proven by the same build
+// that proves this bed (C10).
+func TestProvisionBaseGoldenRunUsesTheBedDriver(t *testing.T) {
+	dir := t.TempDir()
+	argsFile := filepath.Join(dir, "args")
+	driver := filepath.Join(dir, "driver")
+	script := "#!/bin/sh\necho \"$@\" > " + argsFile + "\n"
+	if err := os.WriteFile(driver, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CHARLY_BIN", driver)
+	t.Setenv("PATH", dir+"/no-such-dir")
+	t.Chdir(dir)
+	if err := provisionBaseGoldenRun("check-base"); err != nil {
+		t.Fatalf("provisionBaseGoldenRun: %v", err)
+	}
+	got, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("the bed driver was not run: %v", err)
+	}
+	if strings.TrimSpace(string(got)) != "check run check-base" {
+		t.Errorf("driver argv = %q, want %q", strings.TrimSpace(string(got)), "check run check-base")
 	}
 }
