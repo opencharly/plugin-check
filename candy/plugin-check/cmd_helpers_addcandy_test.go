@@ -9,6 +9,16 @@ import (
 	"github.com/opencharly/spec/spec"
 )
 
+// addedSteps is every step candyAddDescriptions collects, in walk order.
+func addedSteps(rp *spec.ResolvedProject, refs []string) ([]spec.Step, error) {
+	descs, err := candyAddDescriptions(rp, refs)
+	var out []spec.Step
+	for _, ld := range descs {
+		out = append(out, ld.Plan...)
+	}
+	return out, err
+}
+
 // TestCandyAddStepsIncludesRemoteRefs is the regression test for a bed's `add_candy:`
 // silently dropping the candy's baked check: steps when the candy is pinned by @github ref.
 //
@@ -34,7 +44,7 @@ func TestCandyAddStepsIncludesRemoteRefs(t *testing.T) {
 		"remote @github ref": "@github.com/opencharly/layer-probe:v2026.242.1200",
 		"local bare name":    "local-probe",
 	} {
-		got, err := candyAddSteps(rp, []string{ref})
+		got, err := addedSteps(rp, []string{ref})
 		if err != nil {
 			t.Errorf("%s (%q): unexpected error: %v", name, ref, err)
 			continue
@@ -59,7 +69,7 @@ func TestCandyAddStepsIncludesRemoteRefs(t *testing.T) {
 // invent steps; it is simply contributed nothing.
 func TestCandyAddStepsUnknownRefIsSkipped(t *testing.T) {
 	rp := &spec.ResolvedProject{CandyModels: map[string]spec.CandyModel{}}
-	got, err := candyAddSteps(rp, []string{"@github.com/opencharly/layer-absent:v1.2.3", "nope"})
+	got, err := addedSteps(rp, []string{"@github.com/opencharly/layer-absent:v1.2.3", "nope"})
 	if err != nil {
 		t.Fatalf("unknown refs are contributed nothing, not an error; got %v", err)
 	}
@@ -88,7 +98,7 @@ func TestCandyAddStepsRejectsAPinTheModelCannotHonour(t *testing.T) {
 	rp := &spec.ResolvedProject{CandyModels: map[string]spec.CandyModel{
 		"github.com/opencharly/layer-probe": {Plan: plan, Version: "v2026.272.0057"},
 	}}
-	got, err := candyAddSteps(rp, []string{"@github.com/opencharly/layer-probe:v2026.287.2155"})
+	got, err := addedSteps(rp, []string{"@github.com/opencharly/layer-probe:v2026.287.2155"})
 	if err == nil {
 		t.Fatalf("a pinned ref the resolution cannot honour must FAIL LOUDLY, not resolve to another version's plan; got %d step(s) and no error", len(got))
 	}
@@ -119,7 +129,7 @@ func TestCandyAddStepsToleratesAnUnpinnedRefAndAnUnstampedModel(t *testing.T) {
 		"pinned ref, unstamped model":     "@github.com/opencharly/layer-shadowed:v2026.287.2155",
 		"pinned ref, matching model":      "@github.com/opencharly/layer-stamped:v2026.287.2155",
 	} {
-		got, err := candyAddSteps(rp, []string{ref})
+		got, err := addedSteps(rp, []string{ref})
 		if err != nil {
 			t.Errorf("%s (%q): must not be gated; got %v", name, ref, err)
 			continue
@@ -153,9 +163,9 @@ func TestCandyAddStepsWalksTheAppliedClosure(t *testing.T) {
 			"host-plugin": {Name: "host-plugin", IsPlugin: true},
 		},
 	}
-	got, err := candyAddSteps(rp, []string{"core", "host-plugin"})
+	got, err := addedSteps(rp, []string{"core", "host-plugin"})
 	if err != nil {
-		t.Fatalf("candyAddSteps: %v", err)
+		t.Fatalf("candyAddDescriptions: %v", err)
 	}
 	var texts []string
 	for _, s := range got {
@@ -182,9 +192,9 @@ func TestCandyAddStepsRunsArtifactChecksInTheVenue(t *testing.T) {
 		{Check: "an artifact check", Op: spec.Op{Command: "true", Context: build}},
 		{Check: "a runtime check", Op: spec.Op{Command: "true", Context: runtime}},
 	}}}}
-	got, err := candyAddSteps(rp, []string{"applied"})
+	got, err := addedSteps(rp, []string{"applied"})
 	if err != nil {
-		t.Fatalf("candyAddSteps: %v", err)
+		t.Fatalf("candyAddDescriptions: %v", err)
 	}
 	if len(got) != 2 {
 		t.Fatalf("collected %d step(s), want 2", len(got))

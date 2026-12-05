@@ -2,7 +2,7 @@ package check
 
 // cmd_helpers.go — K1-unblock W3 Unit A: the remaining pure, no-runner-dependency helpers off
 // charly/check_cmd.go. resolveNestedNode/guestNestedCheckCmd are plain tree/string helpers with no
-// core-only dependency; candyAddSteps/candyDirsFromEnvelope replace collectAddCandySteps/
+// core-only dependency; candyAddDescriptions/candyDirsFromEnvelope replace collectAddCandySteps/
 // candyDirsFromScan's core-only filesystem re-scan (ScanAllCandyWithConfig) with a read off the
 // already-fetched resolved-project envelope — rp.CandyModels is filled from the SAME
 // ScanAllCandyWithConfigOpts scan (confirmed by tracing validate_project_host.go:98's
@@ -28,6 +28,7 @@ import (
 
 	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/deploykit"
+	"github.com/opencharly/sdk/kit"
 	"github.com/opencharly/sdk/loaderkit"
 	"github.com/opencharly/spec/shellquote"
 	"github.com/opencharly/spec/spec"
@@ -98,7 +99,7 @@ func guestNestedCheckCmd(guestPod, format, section string, filter []string, inst
 // rp.CandyModels then holds whatever OTHER coordinate of that repo the closure did reach — an older
 // tag transitively required by a composed layer — and the child `check live` phase asserted that
 // version's plan (and, since #113, refuses instead). Passing the refs in is what makes the pinned
-// coordinate a CANDIDATE, so the arbiter resolves it and candyAddSteps reads the pinned model.
+// coordinate a CANDIDATE, so the arbiter resolves it and candyAddDescriptions reads the pinned model.
 //
 // The COLLECTION itself is not this package's: `spec.DeployNode.ScopedAddCandyRefs` is its one home
 // (opencharly/spec#309/#310), shared with the host's own deployNodePluginContext
@@ -148,10 +149,13 @@ func addCandyRefsForEntity(ctx context.Context, ex *sdk.Executor, dir, name stri
 	return node.ScopedAddCandyRefs(spec.BoxScope(name))
 }
 
-// candyAddSteps collects the deploy-scope check/provision steps from each locally-scanned candy a
-// deploy applies via add_candy — the envelope-sourced replacement for charly/check_cmd.go's
-// collectAddCandySteps. Remote (@github) candies are looked up exactly like local ones (see the
-// map-key note inside).
+// candyAddDescriptions collects the deploy-scope check/provision steps of each candy a deploy
+// applies via add_candy, one description per applied candy: its steps (Plan) and its declared
+// `var:` (Vars), under the origin `candy:<name>` the box bake gives the same candy's steps
+// (deploykit.CollectDescriptions). The plan walk hands each step its own description's Vars, so
+// a check step reads its candy's `var:` as ${NAME} and from its environment, as the install
+// that applied the candy did (DESIGN #CandyFields `var`). Remote (@github) candies are looked up
+// exactly like local ones (see the map-key note inside).
 //
 // THE VERSION GUARD (opencharly/plugin-check#112). `rp.CandyModels` is keyed by candy IDENTITY
 // (BareRef: no @, no :version), which is right for the graph but cannot distinguish two
@@ -178,7 +182,7 @@ func addCandyRefsForEntity(ctx context.Context, ex *sdk.Executor, dir, name stri
 //   - an UNSTAMPED model (Version == "") is not gated, because that is the documented local-shadow
 //     case (sdk/loaderkit's scan gives a local candy of the same name precedence, as INFO);
 //   - a local bare-name ref has no version to honour.
-func candyAddSteps(rp *spec.ResolvedProject, addCandies []string) ([]spec.Step, error) {
+func candyAddDescriptions(rp *spec.ResolvedProject, addCandies []string) ([]kit.LabeledDescription, error) {
 	if rp == nil || len(addCandies) == 0 {
 		return nil, nil
 	}
@@ -209,14 +213,19 @@ func candyAddSteps(rp *spec.ResolvedProject, addCandies []string) ([]spec.Step, 
 	if err != nil {
 		return nil, fmt.Errorf("resolving the applied candies of %v: %w", addCandies, err)
 	}
-	var out []spec.Step
+	var out []kit.LabeledDescription
 	for _, name := range order {
 		if rp.Candies[name].IsPlugin {
 			// A plugin candy rides add_candy to load a HOST-side provider; the deploy applies
 			// nothing of it to the venue, so its checks are not the venue's.
 			continue
 		}
-		out = append(out, venueAppliedSteps(deploykit.BakeableSteps(rp.CandyModels[name].Plan))...)
+		m := rp.CandyModels[name]
+		plan := venueAppliedSteps(deploykit.BakeableSteps(m.Plan))
+		if len(plan) == 0 {
+			continue
+		}
+		out = append(out, kit.LabeledDescription{Origin: "candy:" + name, Plan: plan, Vars: m.Vars})
 	}
 	return out, nil
 }

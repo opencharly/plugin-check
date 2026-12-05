@@ -9,7 +9,7 @@ package check
 // Every core-only dependency the original arm had is now either (a) already ported by Unit A
 // (venue.go's resolveCheckVenue/checkVmTarget/checkLocalTarget/nodeTraits/resolveLeafVenue,
 // members.go's resolveHostVarsForSteps/liveTargetResolver, live_image.go's
-// liveDeployMetadata (the deployment's image identity), cmd_helpers.go's resolveNestedNode/candyAddSteps/
+// liveDeployMetadata (the deployment's image identity), cmd_helpers.go's resolveNestedNode/candyAddDescriptions/
 // candyDirsFromEnvelope), (b) already sdk-portable (deploykit.*/kit.*/vmshared.* — confirmed by
 // grep before writing a line here), or (c) resolvable straight off the resolved-project envelope's
 // existing fields (rp.Templates.VM/.Local carry the SAME raw JSON body a fresh core decode would
@@ -428,29 +428,30 @@ func pluginVmHostdevCount(sp *vmshared.VmSpec) int {
 
 // vmCheckPlans is a VM deployment's live plan in its two sections. Deploy is the deployment's
 // own steps (the project tree's and the per-machine overlay's): a bed-actions run executes its
-// run: steps (D-DEP-3). Candy is the deploy-scope steps of the candies it adds (add_candy:):
-// their run: steps are the install timeline the deploy already applied, which a verify-only
-// walk skips with or without bed actions (kit.PlanContext.BedActions).
+// run: steps (D-DEP-3). Candy is the deploy-scope steps of the candies it adds (add_candy:),
+// one description per candy carrying that candy's `var:` (candyAddDescriptions): their run:
+// steps are the install timeline the deploy already applied, which a verify-only walk skips
+// with or without bed actions (kit.PlanContext.BedActions).
 type vmCheckPlans struct {
 	Deploy []spec.Step
-	Candy  []spec.Step
+	Candy  []kit.LabeledDescription
 }
 
 // All is every step of both sections, the deployment's own first and then the added
 // candies', for the readers that look at the whole plan (the empty-plan test and the
 // host-variable resolution).
 func (p vmCheckPlans) All() []spec.Step {
-	return append(append([]spec.Step(nil), p.Deploy...), p.Candy...)
+	all := append([]spec.Step(nil), p.Deploy...)
+	for _, ld := range p.Candy {
+		all = append(all, ld.Plan...)
+	}
+	return all
 }
 
-// Set sections the plan for the staged walk: the added candies' steps in Candy, the
-// deployment's own in Deploy.
+// Set sections the plan for the staged walk: the added candies' descriptions in Candy, the
+// deployment's own steps in Deploy.
 func (p vmCheckPlans) Set(origin string) *kit.LabelDescriptionSet {
-	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: origin, Plan: p.Deploy}}}
-	if len(p.Candy) > 0 {
-		set.Candy = []kit.LabeledDescription{{Origin: "add_candy:" + origin, Plan: p.Candy}}
-	}
-	return set
+	return &kit.LabelDescriptionSet{Candy: p.Candy, Deploy: []kit.LabeledDescription{{Origin: origin, Plan: p.Deploy}}}
 }
 
 // pluginLoadVmCheckPlans aggregates the VM deployment's check plan from the project tree, the
@@ -494,20 +495,24 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 		}
 	}
 	plans.Deploy = append(append([]spec.Step(nil), projectPlan...), localPlan...)
-	addSteps, addErr := candyAddSteps(rp, addCandies)
+	addDescs, addErr := candyAddDescriptions(rp, addCandies)
 	if addErr != nil {
 		// An unresolvable add_candy pin is an INFRA failure (the check never produced a
 		// verdict), not a failing check: the child's plan cannot be built from what this
-		// deployment named. See candyAddSteps' version guard.
+		// deployment named. See candyAddDescriptions' version guard.
 		return vmCheckPlans{}, "", 0, addErr
 	}
-	plans.Candy = addSteps
+	plans.Candy = addDescs
 	// include: steps splice at collect time (the include primitive's contract) — the
 	// check-project projection expands them, and the live gather must too, or a residual
 	// include: step reaches the walk and no-ops as a skip ("include expanded at collect
 	// time") with its referenced steps never executing. Best-effort like the projection:
 	// an unresolvable include keeps the raw plan (the residual step then skips as before).
-	for _, sec := range []*[]spec.Step{&plans.Deploy, &plans.Candy} {
+	sections := []*[]spec.Step{&plans.Deploy}
+	for i := range plans.Candy {
+		sections = append(sections, &plans.Candy[i].Plan)
+	}
+	for _, sec := range sections {
 		if expanded, eErr := expandPlanIncludes(rp, *sec); eErr == nil {
 			*sec = expanded
 		}
