@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/opencharly/sdk/kit"
 	"github.com/opencharly/spec/spec"
 )
 
@@ -94,7 +95,7 @@ func TestBedActionsAuthorizedNestedMemberOfDisposableParent(t *testing.T) {
 func TestVmCheckPlansSectionAddCandyStepsOutOfBedActions(t *testing.T) {
 	own := spec.Step{Run: "the bed's own action", Op: spec.Op{ID: "bed-action"}}
 	added := spec.Step{Run: "an added candy's install step", Op: spec.Op{ID: "candy-install"}}
-	plans := vmCheckPlans{Deploy: []spec.Step{own}, Candy: []spec.Step{added}}
+	plans := vmCheckPlans{Deploy: []spec.Step{own}, Candy: []kit.LabeledDescription{{Origin: "candy:added", Plan: []spec.Step{added}}}}
 
 	set := plans.Set("vm:check-x")
 	if len(set.Deploy) != 1 || len(set.Deploy[0].Plan) != 1 || set.Deploy[0].Plan[0].ID != "bed-action" {
