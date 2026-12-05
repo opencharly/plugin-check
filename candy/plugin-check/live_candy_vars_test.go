@@ -9,13 +9,12 @@ import (
 	"github.com/opencharly/spec/spec"
 )
 
-// live_candy_vars_test.go — opencharly/plugin-check#183: a VM deployment's add_candy check
-// step reads its candy's `var:`.
+// live_candy_vars_test.go — a VM deployment's add_candy check step reads its candy's `var:`.
 //
-// layer-nodejs declares PNPM_VERSION (and the allowBuilds band) under `var:`, and its check
-// step reads them from its environment; on check-arch-vm the step failed with "these pnpm pin
-// band vars are not exported". The VM gather now hands the walk one description per applied
-// candy carrying that candy's Vars, and the walk supplies them to that candy's steps only.
+// A candy such as layer-nodejs declares values under `var:` (its pnpm pin band) and its check
+// step reads them from its environment and its ${NAME} text. The VM gather hands the walk one
+// description per applied candy carrying that candy's Vars, and the walk supplies them to that
+// candy's steps only, so two candies that declare one name each keep their own value.
 
 // recordingCheckVerbs records every op the walk dispatches, in order, and passes it.
 type recordingCheckVerbs struct{ ops []spec.Op }
