@@ -177,7 +177,9 @@ func updateGateSteps(gate string, d spec.CheckBedReply, name, imageTag string, i
 	case gate == updateGateRestartOnly && !isInPlace:
 		return []gateStep{{"gate-restart", []string{"restart", name}}}
 	default:
-		return []gateStep{{"update", withRunTag([]string{"update", name}, imageTag)}}
+		// A bed's update re-applies the deployment as the bed's own deploy (D-CHK-4): without the
+		// flag the rebuild re-deploys as an operator deploy and installs the published package.
+		return []gateStep{{"update", withRunTag([]string{"update", name, "--dev-local-pkg"}, imageTag)}}
 	}
 }
 

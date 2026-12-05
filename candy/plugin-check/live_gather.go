@@ -8,7 +8,7 @@ package check
 //
 // Every core-only dependency the original arm had is now either (a) already ported by Unit A
 // (venue.go's resolveCheckVenue/checkVmTarget/checkLocalTarget/nodeTraits/resolveLeafVenue,
-// members.go's resolveHostVarsForSteps/liveTargetResolver/stampCharlyBin, live_image.go's
+// members.go's resolveHostVarsForSteps/liveTargetResolver, live_image.go's
 // liveDeployMetadata (the deployment's image identity), cmd_helpers.go's resolveNestedNode/candyAddSteps/
 // candyDirsFromEnvelope), (b) already sdk-portable (deploykit.*/kit.*/vmshared.* — confirmed by
 // grep before writing a line here), or (c) resolvable straight off the resolved-project envelope's
@@ -234,7 +234,7 @@ func pluginCheckLivePod(ex *sdk.Executor, ctx context.Context, rp *spec.Resolved
 		return kit.CheckRunReply{NoSteps: true, Header: header}, nil
 	}
 	resolver, _ := kit.ResolveCheckVarsRuntime(meta, deployOverlay, engine, req.Name, containerName, req.Instance)
-	resolver = stampCharlyBin(resolver)
+	resolver = kit.StampCharlyBin(resolver)
 
 	env, hasRuntime := pluginResolverEnv(resolver)
 	env = withRunVars(env, req.Vars)
@@ -361,6 +361,16 @@ func pluginResolveVmTarget(tree map[string]spec.DeployNode, name string) (vmName
 	}
 	domainID = vmshared.VmDomainIdentity(domainKey)
 	return vmName, domainID, nestedLeaf
+}
+
+// vmCheckDistros is the guest's distro tag chain — the one the deploy compiled its candies against
+// (deploykit.VmDistroTags) — so a check's package_map resolves the name the deploy installed.
+// nil when the VM's spec or source distro is unknown.
+func vmCheckDistros(sp *vmshared.VmSpec, rp *spec.ResolvedProject) []string {
+	if sp == nil || rp == nil {
+		return nil
+	}
+	return deploykit.VmDistroTags(sp.Source.Distro, rp.Distro)
 }
 
 // pluginResolveVmSpec decodes the vmName's kind:vm template off the envelope's opaque
@@ -557,7 +567,7 @@ func pluginCheckLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec.ResolvedP
 		"DEPLOY_NAME":      kit.SanitizeDeployName("vm:" + vmName),
 	}
 	mergeVmForwardedHostPortVars(env, forwards)
-	resolver := newPluginRuntimeCheckVarResolver(env)
+	resolver := kit.NewRuntimeCheckVarResolver(env)
 
 	if nestedLeaf != nil && nodeTraits(nestedLeaf).Venue == "container" {
 		parts := strings.Split(req.Name, ".")
@@ -617,6 +627,7 @@ func pluginCheckLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec.ResolvedP
 		Box:            req.Name,
 		Instance:       req.Instance,
 		VmName:         domainID,
+		Distros:        vmCheckDistros(sp, rp),
 		VerifyOnly:     true,
 		BedActions:     req.BedActions,
 		CandyDirs:      candyDirsFromEnvelope(rp),
@@ -699,7 +710,7 @@ func pluginRunLocalDeployScopePlan(ex *sdk.Executor, ctx context.Context, rp *sp
 	if herr != nil || home == "" {
 		home = os.Getenv("HOME")
 	}
-	resolver := newPluginRuntimeCheckVarResolver(map[string]string{
+	resolver := kit.NewRuntimeCheckVarResolver(map[string]string{
 		"IMAGE":    image,
 		"INSTANCE": instance,
 		"USER":     user,
@@ -733,14 +744,4 @@ func pluginRunLocalDeployScopePlan(ex *sdk.Executor, ctx context.Context, rp *sp
 		TargetResolver: pluginVenueResolver(ex, ctx, dir, instance),
 	}, declaredVarNames(rp))
 	return kit.RunPlan(ctx, runner, set, false), true, nil
-}
-
-// newPluginRuntimeCheckVarResolver constructs a runtime check-var resolver (HasRuntime true) from
-// an env map, stamping CHARLY_BIN via stampCharlyBin — the plugin-side port of
-// charly/checkrun.go's newRuntimeCheckVarResolver.
-func newPluginRuntimeCheckVarResolver(env map[string]string) *kit.CheckVarResolver {
-	if env == nil {
-		env = map[string]string{}
-	}
-	return stampCharlyBin(&kit.CheckVarResolver{Env: env, HasRuntime: true})
 }

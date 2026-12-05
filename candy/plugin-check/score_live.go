@@ -161,11 +161,11 @@ func pluginScoreOneVenueBucket(ex *sdk.Executor, ctx context.Context, dir string
 		hostCleanups = cleanups
 		// Stamp CHARLY_BIN into the runner env EXACTLY like the live paths
 		// (pluginRunLocalDeployScopePlan / pluginCheckLiveGroup's
-		// newPluginRuntimeCheckVarResolver + pluginResolverEnv): a scored host probe that shells
+		// kit.NewRuntimeCheckVarResolver + pluginResolverEnv): a scored host probe that shells
 		// to `${CHARLY_BIN} …` must resolve to the dispatching binary, never silently skip as an
 		// unresolved variable — the harness is the SAME engine as check live, and a divergent env
 		// is a skip-class regression (the check-preflight-local bed's scored probe caught it live).
-		resolver := newPluginRuntimeCheckVarResolver(map[string]string{"IMAGE": venue})
+		resolver := kit.NewRuntimeCheckVarResolver(map[string]string{"IMAGE": venue})
 		env, hasRuntime := pluginResolverEnv(resolver)
 		runner = newPluginCheckRunner(ex, ctx, spec.CheckEnv{
 			Mode:      "run",

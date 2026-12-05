@@ -119,21 +119,5 @@ func liveDeployVarResolver(ex *sdk.Executor, ctx context.Context, name, instance
 		return &kit.CheckVarResolver{}
 	}
 	res, _ := kit.ResolveCheckVarsRuntime(meta, deployOverlay, venue.Engine, name, venue.Name, instance)
-	return stampCharlyBin(res)
-}
-
-// stampCharlyBin records the active charly executable path into a runtime check-var resolver's
-// Env as CHARLY_BIN — ported unchanged (no core dependency; os.Executable() works from any
-// process).
-func stampCharlyBin(res *kit.CheckVarResolver) *kit.CheckVarResolver {
-	if res == nil {
-		return res
-	}
-	if res.Env == nil {
-		res.Env = map[string]string{}
-	}
-	if path, err := os.Executable(); err == nil && strings.TrimSpace(path) != "" {
-		res.Env["CHARLY_BIN"] = path
-	}
-	return res
+	return kit.StampCharlyBin(res)
 }
