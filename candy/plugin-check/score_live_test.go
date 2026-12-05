@@ -165,3 +165,24 @@ func TestPluginResolveBareAgentProvisionedVenue(t *testing.T) {
 		t.Fatalf("pluginResolveScoringChain(os): nil chain (bare-name fallback failed)")
 	}
 }
+
+// A scored bucket's runner env carries the venue as IMAGE and the active charly's path and build
+// (kit's runtime resolver), so a scored `${CHARLY_BIN} …` / `${CHARLY_VERSION}` probe resolves.
+func TestScoreRunnerEnvStampsTheActiveCharly(t *testing.T) {
+	origExe, origVer := kit.CurrentCharlyExecutable, kit.CharlyVersionOf
+	t.Cleanup(func() { kit.CurrentCharlyExecutable, kit.CharlyVersionOf = origExe, origVer })
+	const bin = "/score-runner-env-test/bin/charly"
+	kit.CurrentCharlyExecutable = func() (string, error) { return bin, nil }
+	kit.CharlyVersionOf = func(string) (string, error) { return "2026.339.0234", nil }
+
+	env, hasRuntime := scoreRunnerEnv("check-preflight-local")
+	if !hasRuntime {
+		t.Fatal("scoreRunnerEnv: hasRuntime = false, want a runtime resolver")
+	}
+	want := map[string]string{"IMAGE": "check-preflight-local", "CHARLY_BIN": bin, "CHARLY_VERSION": "2026.339.0234"}
+	for k, v := range want {
+		if env[k] != v {
+			t.Errorf("scoreRunnerEnv env[%s] = %q, want %q", k, env[k], v)
+		}
+	}
+}
