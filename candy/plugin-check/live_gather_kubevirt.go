@@ -54,7 +54,7 @@ func pluginCheckLiveKubeVirt(ex *sdk.Executor, ctx context.Context, rp *spec.Res
 		"CONTAINER_NAME": "charly-" + domainID,
 		"DEPLOY_NAME":    kit.SanitizeDeployName("kubevirt:" + domainID),
 	}
-	resolver := newPluginRuntimeCheckVarResolver(env)
+	resolver := kit.NewRuntimeCheckVarResolver(env)
 
 	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: "kubevirt:" + domainID, Plan: plan}}}
 	set = wrapStepsFileSet(set, req.Plan, "kubevirt:"+domainID)

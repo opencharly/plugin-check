@@ -23,6 +23,7 @@ package check
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/opencharly/sdk"
@@ -181,7 +182,7 @@ func candyAddSteps(rp *spec.ResolvedProject, addCandies []string) ([]spec.Step, 
 	if rp == nil || len(addCandies) == 0 {
 		return nil, nil
 	}
-	var out []spec.Step
+	var requested []string
 	for _, ref := range addCandies {
 		// BareRef is the map-key form (no @, no :version), and rp.CandyModels keys a FETCHED
 		// candy by precisely that. Skipping remote refs here silently dropped every baked check:
@@ -197,9 +198,46 @@ func candyAddSteps(rp *spec.ResolvedProject, addCandies []string) ([]spec.Step, 
 				"add_candy %q names version %q but the resolved model for %q is version %q: a bare-keyed lookup cannot honour a pin when the same repo is pinned at two coordinates in one project, and this resolution carries the arbiter's winner, not the pinned version. Running it would assert a version this deploy never named (opencharly/plugin-check#112). Honour the pin (or drop the version and pin the project consistently) and retry",
 				ref, want, bare, m.Version)
 		}
-		out = append(out, deploykit.BakeableSteps(m.Plan)...)
+		requested = append(requested, bare)
+	}
+	// The deploy applies each ref's whole closure — the candies it composes (candy:) and
+	// requires (require:) — in this order (plugin-fleet's compile resolves the same graph over
+	// the same envelope), so the applied candies' checks are that closure's, not only each
+	// ref's own plan. A ref already reached through another's
+	// closure is walked once.
+	order, err := deploykit.ResolveCandyOrder(requested, deploykit.EnvelopeCandyModels(rp), nil)
+	if err != nil {
+		return nil, fmt.Errorf("resolving the applied candies of %v: %w", addCandies, err)
+	}
+	var out []spec.Step
+	for _, name := range order {
+		if rp.Candies[name].IsPlugin {
+			// A plugin candy rides add_candy to load a HOST-side provider; the deploy applies
+			// nothing of it to the venue, so its checks are not the venue's.
+			continue
+		}
+		out = append(out, venueAppliedSteps(deploykit.BakeableSteps(rp.CandyModels[name].Plan))...)
 	}
 	return out, nil
+}
+
+// venueAppliedSteps marks the checks of a candy applied to a machine venue as runtime checks of
+// that venue. Such a candy has no artifact of its own — its install runs over the venue, not
+// into an image — so its artifact (build-context) checks have nowhere else to run: DESIGN §16.5,
+// "a deployment that has no artifact ... runs the artifact checks of its candies in its venue
+// right after the IR is applied". Without this a live walk skips every one of them ("context
+// [build] not active in live mode"), and a bed that applies the candy proves none of it.
+// A check that already runs at runtime, or names no build
+// context, is unchanged.
+func venueAppliedSteps(steps []spec.Step) []spec.Step {
+	for i := range steps {
+		ctx := steps[i].Context
+		if steps[i].Check == "" || !slices.Contains(ctx, spec.Context(spec.CtxBuild)) || slices.Contains(ctx, spec.Context(spec.CtxRuntime)) {
+			continue
+		}
+		steps[i].Context = append(slices.Clone(ctx), spec.Context(spec.CtxRuntime))
+	}
+	return steps
 }
 
 // candyDirsFromEnvelope projects the envelope's rp.CandyModels into a name -> SourceDir map — the

@@ -99,7 +99,7 @@ func pluginCheckRunFeatureLivePod(ex *sdk.Executor, ctx context.Context, rp *spe
 		}
 	}
 	resolver, _ := kit.ResolveCheckVarsRuntime(meta, deployOverlay, engine, req.Name, containerName, req.Instance)
-	resolver = stampCharlyBin(resolver)
+	resolver = kit.StampCharlyBin(resolver)
 	// validateTagExpr still VALIDATES --tag's syntax; applying the parsed filter to the plan walk
 	// is a known, tracked gap — preserved verbatim from the core original.
 	if err := kit.ValidateTagExpr(req.Tag); err != nil {
@@ -196,7 +196,7 @@ func pluginCheckRunFeatureLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec
 		"DEPLOY_NAME":      kit.SanitizeDeployName("vm:" + vmName),
 	}
 	mergeVmForwardedHostPortVars(env, forwards)
-	resolver := newPluginRuntimeCheckVarResolver(env)
+	resolver := kit.NewRuntimeCheckVarResolver(env)
 
 	if len(plan) == 0 {
 		return kit.CheckRunReply{NoSteps: true}, nil

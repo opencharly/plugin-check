@@ -57,9 +57,9 @@ func TestUpdateGateSteps(t *testing.T) {
 		want      []gateStep
 	}{
 		{
-			"full VM runs the tagged destroy+recreate update (unchanged)",
+			"full VM runs the tagged destroy+recreate update as the bed's own deploy",
 			updateGateFull, vm, false,
-			[]gateStep{{"update", []string{"update", name, "--tag", tag}}},
+			[]gateStep{{"update", []string{"update", name, "--dev-local-pkg", "--tag", tag}}},
 		},
 		{
 			"restart-only VM force-stops then starts the SAME domain",
@@ -77,17 +77,17 @@ func TestUpdateGateSteps(t *testing.T) {
 		{
 			"restart-only local falls back to the in-place update",
 			updateGateRestartOnly, local, true,
-			[]gateStep{{"update", []string{"update", name, "--tag", tag}}},
+			[]gateStep{{"update", []string{"update", name, "--dev-local-pkg", "--tag", tag}}},
 		},
 		{
 			"restart-only external falls back to the in-place update",
 			updateGateRestartOnly, external, true,
-			[]gateStep{{"update", []string{"update", name, "--tag", tag}}},
+			[]gateStep{{"update", []string{"update", name, "--dev-local-pkg", "--tag", tag}}},
 		},
 		{
 			"full pod keeps the tagged update",
 			updateGateFull, pod, false,
-			[]gateStep{{"update", []string{"update", name, "--tag", tag}}},
+			[]gateStep{{"update", []string{"update", name, "--dev-local-pkg", "--tag", tag}}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

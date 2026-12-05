@@ -1,9 +1,11 @@
 package check
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/opencharly/sdk/vmshared"
 	"github.com/opencharly/spec/spec"
 )
 
@@ -125,5 +127,94 @@ func TestCandyAddStepsToleratesAnUnpinnedRefAndAnUnstampedModel(t *testing.T) {
 		if len(got) == 0 {
 			t.Errorf("%s (%q): no steps collected", name, ref)
 		}
+	}
+}
+
+// TestCandyAddStepsWalksTheAppliedClosure. A deploy applies an
+// add_candy ref's whole closure: the candies it composes (candy:) and requires (require:). The
+// checks of that closure are the applied candies' checks, so a composed candy (a bed's candy
+// composing layer-charly) has its checks run in the venue it is installed into. A plugin candy rides
+// add_candy for a HOST-side provider and applies nothing to the venue, so it contributes none.
+func TestCandyAddStepsWalksTheAppliedClosure(t *testing.T) {
+	check := func(text string) []spec.Step {
+		return []spec.Step{{Check: text, Op: spec.Op{Command: "true", Context: []spec.Context{spec.Context(spec.CtxRuntime)}}}}
+	}
+	rp := &spec.ResolvedProject{
+		CandyModels: map[string]spec.CandyModel{
+			"core":        {Plan: check("core's own check")},
+			"toolchain":   {Plan: check("the composed candy's check")},
+			"runtime-dep": {Plan: check("the required candy's check")},
+			"host-plugin": {Plan: check("a host-side plugin's check")},
+		},
+		Candies: map[string]spec.CandyView{
+			"core":        {Name: "core", IncludedCandy: []spec.CandyRef{"toolchain"}},
+			"toolchain":   {Name: "toolchain", Require: []spec.CandyRef{"runtime-dep"}},
+			"runtime-dep": {Name: "runtime-dep"},
+			"host-plugin": {Name: "host-plugin", IsPlugin: true},
+		},
+	}
+	got, err := candyAddSteps(rp, []string{"core", "host-plugin"})
+	if err != nil {
+		t.Fatalf("candyAddSteps: %v", err)
+	}
+	var texts []string
+	for _, s := range got {
+		texts = append(texts, s.Check)
+	}
+	for _, want := range []string{"core's own check", "the composed candy's check", "the required candy's check"} {
+		if !slices.Contains(texts, want) {
+			t.Errorf("collected %q, missing %q — an applied candy's checks were dropped", texts, want)
+		}
+	}
+	if slices.Contains(texts, "a host-side plugin's check") {
+		t.Errorf("collected %q, want no check of a host-side plugin candy (it is not applied to the venue)", texts)
+	}
+}
+
+// TestCandyAddStepsRunsArtifactChecksInTheVenue — DESIGN §16.5. A
+// candy applied to a machine venue has no artifact of its own, so its artifact (build-context)
+// checks run in the venue: the gather adds the runtime context the live walk runs in. A check
+// already at runtime and a run: step are unchanged.
+func TestCandyAddStepsRunsArtifactChecksInTheVenue(t *testing.T) {
+	build := []spec.Context{spec.Context(spec.CtxBuild)}
+	runtime := []spec.Context{spec.Context(spec.CtxRuntime)}
+	rp := &spec.ResolvedProject{CandyModels: map[string]spec.CandyModel{"applied": {Plan: []spec.Step{
+		{Check: "an artifact check", Op: spec.Op{Command: "true", Context: build}},
+		{Check: "a runtime check", Op: spec.Op{Command: "true", Context: runtime}},
+	}}}}
+	got, err := candyAddSteps(rp, []string{"applied"})
+	if err != nil {
+		t.Fatalf("candyAddSteps: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("collected %d step(s), want 2", len(got))
+	}
+	if want := []spec.Context{spec.Context(spec.CtxBuild), spec.Context(spec.CtxRuntime)}; !slices.Equal(got[0].Context, want) {
+		t.Errorf("artifact check context = %v, want %v (it runs in the venue it was applied to)", got[0].Context, want)
+	}
+	if !slices.Equal(got[1].Context, runtime) {
+		t.Errorf("runtime check context = %v, want it unchanged %v", got[1].Context, runtime)
+	}
+	if !slices.Equal(rp.CandyModels["applied"].Plan[0].Context, build) {
+		t.Errorf("the envelope's own step was mutated to %v; the gather must work on its copy", rp.CandyModels["applied"].Plan[0].Context)
+	}
+}
+
+// TestVmCheckDistrosIsTheGuestChain. A VM check resolves a
+// package_map against the guest's distro chain, inheritance included, so a CachyOS guest's
+// `arch: libvirt` row is the name checked — the one the deploy installs, never the bare fallback
+// name.
+func TestVmCheckDistrosIsTheGuestChain(t *testing.T) {
+	rp := &spec.ResolvedProject{Distro: map[string]*spec.ResolvedDistro{
+		"arch":    {},
+		"cachyos": {Inherits: "arch", InheritPackages: true},
+	}}
+	sp := &vmshared.VmSpec{}
+	sp.Source.Distro = "cachyos"
+	if got := vmCheckDistros(sp, rp); !slices.Equal(got, []string{"cachyos", "arch"}) {
+		t.Errorf("vmCheckDistros = %v, want [cachyos arch]", got)
+	}
+	if got := vmCheckDistros(nil, rp); got != nil {
+		t.Errorf("vmCheckDistros(nil spec) = %v, want nil", got)
 	}
 }
