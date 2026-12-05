@@ -132,9 +132,8 @@ func TestCandyAddStepsToleratesAnUnpinnedRefAndAnUnstampedModel(t *testing.T) {
 
 // TestCandyAddStepsWalksTheAppliedClosure. A deploy applies an
 // add_candy ref's whole closure: the candies it composes (candy:) and requires (require:). The
-// checks of that closure are the applied candies' checks; before the fix only the ref's own
-// plan was collected, so a composed candy (the measured case: a bed's candy composing
-// layer-charly) installed into the venue with none of its checks run. A plugin candy rides
+// checks of that closure are the applied candies' checks, so a composed candy (a bed's candy
+// composing layer-charly) has its checks run in the venue it is installed into. A plugin candy rides
 // add_candy for a HOST-side provider and applies nothing to the venue, so it contributes none.
 func TestCandyAddStepsWalksTheAppliedClosure(t *testing.T) {
 	check := func(text string) []spec.Step {
@@ -203,8 +202,8 @@ func TestCandyAddStepsRunsArtifactChecksInTheVenue(t *testing.T) {
 
 // TestVmCheckDistrosIsTheGuestChain. A VM check resolves a
 // package_map against the guest's distro chain, inheritance included, so a CachyOS guest's
-// `arch: libvirt` row is the name checked — the one the deploy installed. Before, the VM runner
-// had no distro tags and checked the bare fallback name on every VM.
+// `arch: libvirt` row is the name checked — the one the deploy installs, never the bare fallback
+// name.
 func TestVmCheckDistrosIsTheGuestChain(t *testing.T) {
 	rp := &spec.ResolvedProject{Distro: map[string]*spec.ResolvedDistro{
 		"arch":    {},

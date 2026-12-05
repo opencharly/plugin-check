@@ -222,7 +222,7 @@ func candyAddSteps(rp *spec.ResolvedProject, addCandies []string) ([]spec.Step, 
 }
 
 // venueAppliedSteps marks the checks of a candy applied to a machine venue as runtime checks of
-// that venue. Such a candy has no artifact of its own — its install ran over the venue, not
+// that venue. Such a candy has no artifact of its own — its install runs over the venue, not
 // into an image — so its artifact (build-context) checks have nowhere else to run: DESIGN §16.5,
 // "a deployment that has no artifact ... runs the artifact checks of its candies in its venue
 // right after the IR is applied". Without this a live walk skips every one of them ("context
