@@ -39,21 +39,6 @@ import (
 // unless req.NoAgent. The port of the former core hostFeatureLive, mirroring
 // live_gather.go's pluginCheckLivePod's pod-venue construction (this mode is always a pod/
 // container deployment — the core original never classified vm/local/group here either).
-// featureLiveArm classifies a feature-live target: "vm" routes to the VM arm
-// (pluginCheckRunFeatureLiveVM), anything else to the pod arm. Extracted from
-// pluginCheckRunFeatureLive so the dispatch is testable — before the fix, the
-// feature-live path was container-only (deploykit.ResolveContainer directly) and
-// a VM target failed with "container ... is not running".
-func featureLiveArm(tree map[string]spec.DeployNode, name string) string {
-	// The vm and kubevirt arms are the SAME ssh-venue gather (pluginCheckRunFeatureLiveVM
-	// resolves the managed ssh alias), so a kubevirt root routes there too: checkVmTarget
-	// matches ANY ssh-transport venue now. Only a non-ssh venue is the pod arm.
-	if _, isVM := checkVmTarget(tree, name); isVM {
-		return "vm"
-	}
-	return "pod"
-}
-
 func pluginCheckRunFeatureLive(ex *sdk.Executor, ctx context.Context, req spec.CheckRunRequest) (kit.CheckRunReply, error) {
 	dir, _ := os.Getwd()
 	// Same widening as the live arm: the VM feature-live path builds its plan through
@@ -70,6 +55,19 @@ func pluginCheckRunFeatureLive(ex *sdk.Executor, ctx context.Context, req spec.C
 		return pluginCheckRunFeatureLiveVM(ex, ctx, rp, tree, dir, req)
 	}
 	return pluginCheckRunFeatureLivePod(ex, ctx, rp, tree, dir, req)
+}
+
+// featureLiveArm classifies a feature-live target: "vm" routes to the VM arm
+// (pluginCheckRunFeatureLiveVM), anything else to the pod arm. It is a separate
+// function so the dispatch is testable.
+func featureLiveArm(tree map[string]spec.DeployNode, name string) string {
+	// The vm and kubevirt arms are the SAME ssh-venue gather (pluginCheckRunFeatureLiveVM
+	// resolves the managed ssh alias), so a kubevirt root routes there too: checkVmTarget
+	// matches any ssh-transport venue. Only a non-ssh venue is the pod arm.
+	if _, isVM := checkVmTarget(tree, name); isVM {
+		return "vm"
+	}
+	return "pod"
 }
 
 // pluginCheckRunFeatureLivePod is the pod (running-container) arm of the feature-live mode:
