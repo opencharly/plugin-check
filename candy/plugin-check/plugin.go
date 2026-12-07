@@ -44,25 +44,26 @@ func NewProvider() pb.ProviderServer { return &provider{} }
 // synthesize a "check.<name>" leaf per entry for `charly __cli-model` / MCP tool generation — both
 // lost when `check`'s CLI moved off a static core Kong struct onto this dynamic dispatch plugin.
 func NewMeta() pb.PluginMetaServer {
-	return sdk.NewMeta([]sdk.ProvidedCapability{
-		{Class: "command", Word: "check", Subcommands: sdk.KongSubcommands(&CheckCmd{})},
-		// verb:check-resolve — the INTERNAL venue-classification capability (#118 check
-		// broker-envelope-out): the host's floor reverse-legs call it (OpResolve) to
-		// classify a check target's venue instead of an in-core classifier duplicate. Not a
-		// CLI subcommand (mirrors verb:status-fanout's internal-only dispatch), so no schema.
-		{Class: "verb", Word: "check-resolve"},
-		// verb:session — the GENERIC runner-owned background-session service seam (Cutover
-		// A, A-task-2b): capture providers (plugin-spice/plugin-record session methods)
-		// submit recorder spawn/stop/status requests over the RunHostStep reverse leg
-		// (session_seam.go). Internal-only dispatch (no CLI surface), so no schema — the
-		// verb:check-resolve precedent.
-		{Class: "verb", Word: "session"},
-		// kind:check-roster — a declared set of disposable check beds run together as one
-		// gate (see schema/checkroster.cue + roster.go). FLAT kind: the host validates an
-		// authored `check-roster:` body against #CheckRosterInput and lands it opaquely;
-		// the roster runner reads it back via the project loader.
-		{Class: "kind", Word: "check-roster", InputDef: "#CheckRosterInput"},
-	},
+	return sdk.NewMeta(
+		[]sdk.ProvidedCapability{
+			{Class: "command", Word: "check", Subcommands: sdk.KongSubcommands(&CheckCmd{})},
+			// verb:check-resolve — the INTERNAL venue-classification capability (#118 check
+			// broker-envelope-out): the host's floor reverse-legs call it (OpResolve) to
+			// classify a check target's venue instead of an in-core classifier duplicate. Not a
+			// CLI subcommand (mirrors verb:status-fanout's internal-only dispatch), so no schema.
+			{Class: "verb", Word: "check-resolve"},
+			// verb:session — the GENERIC runner-owned background-session service seam (Cutover
+			// A, A-task-2b): capture providers (plugin-spice/plugin-record session methods)
+			// submit recorder spawn/stop/status requests over the RunHostStep reverse leg
+			// (session_seam.go). Internal-only dispatch (no CLI surface), so no schema — the
+			// verb:check-resolve precedent.
+			{Class: "verb", Word: "session"},
+			// kind:check-roster — a declared set of disposable check beds run together as one
+			// gate (see schema/checkroster.cue + roster.go). FLAT kind: the host validates an
+			// authored `check-roster:` body against #CheckRosterInput and lands it opaquely;
+			// the roster runner reads it back via the project loader.
+			{Class: "kind", Word: "check-roster", InputDef: "#CheckRosterInput"},
+		},
 		schemaFS)
 }
 
