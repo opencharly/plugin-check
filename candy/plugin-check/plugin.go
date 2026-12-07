@@ -44,7 +44,7 @@ func NewProvider() pb.ProviderServer { return &provider{} }
 // synthesize a "check.<name>" leaf per entry for `charly __cli-model` / MCP tool generation — both
 // lost when `check`'s CLI moved off a static core Kong struct onto this dynamic dispatch plugin.
 func NewMeta() pb.PluginMetaServer {
-	return sdk.NewMeta("2026.198.2131",
+	return sdk.NewMeta(
 		[]sdk.ProvidedCapability{
 			{Class: "command", Word: "check", Subcommands: sdk.KongSubcommands(&CheckCmd{})},
 			// verb:check-resolve — the INTERNAL venue-classification capability (#118 check
