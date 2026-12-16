@@ -81,16 +81,42 @@ func pluginCheckRunLive(ex *sdk.Executor, ctx context.Context, req spec.CheckRun
 	// local) has them connected (task #62; the M-mechanism seam, args uniform across arms; the
 	// former group arm is gone with the group kind — spec #105).
 	checkLoadPlugins(ex, ctx, req.Name, dir)
-	if isKubeVirtNode(tree, req.Name) {
+	switch liveGatherArm(tree, req.Name) {
+	case armKubeVirt:
 		return pluginCheckLiveKubeVirt(ex, ctx, rp, tree, dir, req)
-	}
-	if _, isVM := checkVmTarget(tree, req.Name); isVM {
+	case armLocal:
+		return pluginCheckLiveLocal(ex, ctx, rp, tree, dir, req)
+	case armVM:
 		return pluginCheckLiveVM(ex, ctx, rp, tree, dir, req)
 	}
-	if _, isLocal := checkLocalTarget(tree, req.Name); isLocal {
-		return pluginCheckLiveLocal(ex, ctx, rp, tree, dir, req)
-	}
 	return pluginCheckLivePod(ex, ctx, rp, tree, dir, req)
+}
+
+// The arms pluginCheckRunLive dispatches to, in the order the tree decides them.
+const (
+	armKubeVirt = "kubevirt"
+	armLocal    = "local"
+	armVM       = "vm"
+	armPod      = "pod"
+)
+
+// liveGatherArm returns the arm that gathers `name`'s live plan. A `local:` LEAF decides before
+// its parent's venue does: a `local:` node nested in a `vm:` applies its candies to that venue,
+// and its own `plan:` is the acceptance spec that runs there. `checkLocalTarget` dispatches on
+// the resolved leaf's venue (opencharly/plugin-check#86); `checkVmTarget` still falls back to the
+// ROOT's venue for a dotted name whose leaf is not ssh, so testing the VM arm first gathered a
+// `local:` member as the VM and resolved its plan to nothing (opencharly/plugin-check#191).
+func liveGatherArm(tree map[string]spec.DeployNode, name string) string {
+	if isKubeVirtNode(tree, name) {
+		return armKubeVirt
+	}
+	if _, isLocal := checkLocalTarget(tree, name); isLocal {
+		return armLocal
+	}
+	if _, isVM := checkVmTarget(tree, name); isVM {
+		return armVM
+	}
+	return armPod
 }
 
 // bedActionsAuthorized: bed actions execute a deployment's own run: steps (#CheckRunRequest
