@@ -112,7 +112,7 @@ func FingerprintSet(set *kit.LabelDescriptionSet) map[string]string {
 	}
 	for _, sec := range [][]kit.LabeledDescription{set.Candy, set.Box, set.Deploy} {
 		for _, ld := range sec {
-			for sIdx, step := range ld.Plan {
+			for sIdx, step := range ld.Step {
 				id := kit.EffectiveStepID(&step, ld.Origin, sIdx)
 				out[id] = FingerprintStep(step)
 			}
@@ -129,7 +129,7 @@ func collectTagFingerprints(set *kit.LabelDescriptionSet) map[string]string {
 	}
 	for _, sec := range [][]kit.LabeledDescription{set.Candy, set.Box, set.Deploy} {
 		for _, ld := range sec {
-			for sIdx, step := range ld.Plan {
+			for sIdx, step := range ld.Step {
 				id := kit.EffectiveStepID(&step, ld.Origin, sIdx)
 				out[id] = FingerprintTags(step.Tag)
 			}

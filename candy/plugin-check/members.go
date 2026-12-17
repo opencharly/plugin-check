@@ -23,23 +23,13 @@ import (
 	"github.com/opencharly/spec/spec"
 )
 
-// resolveHostVarsForChecks scans the given checks for ${HOST:<member>} references, resolves each,
-// and returns the resolved address map plus the teardown funcs for any ssh -L forwards opened.
-func resolveHostVarsForChecks(ex *sdk.Executor, ctx context.Context, dir string, checks []spec.Op, instance string) (map[string]string, []func()) {
-	refs := kit.CollectHostRefs(checks)
+// resolveHostVarsForSteps collects authored HOST references directly from the typed plan.
+func resolveHostVarsForSteps(ex *sdk.Executor, ctx context.Context, dir string, plan []spec.Step, instance string) (map[string]string, []func()) {
+	refs := kit.CollectHostRefs(plan)
 	if len(refs) == 0 {
 		return nil, nil
 	}
 	return resolveHostVars(ex, ctx, dir, refs, instance)
-}
-
-// resolveHostVarsForSteps is the plan-step counterpart, flattening every step's embedded Op.
-func resolveHostVarsForSteps(ex *sdk.Executor, ctx context.Context, dir string, plan []spec.Step, instance string) (map[string]string, []func()) {
-	checks := make([]spec.Op, 0, len(plan))
-	for _, st := range plan {
-		checks = append(checks, st.Op)
-	}
-	return resolveHostVarsForChecks(ex, ctx, dir, checks, instance)
 }
 
 // resolveHostVars resolves each ${HOST:<member>} key to its address. A key that can't be

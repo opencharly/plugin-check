@@ -98,7 +98,7 @@ func (c *CheckLiveCmd) Run() error {
 		Section:    c.Section,
 		Filter:     c.Filter,
 		Vars:       vars,
-		Plan:       injected,
+		Step:       injected,
 		BedActions: c.BedActions,
 	})
 	if err != nil {

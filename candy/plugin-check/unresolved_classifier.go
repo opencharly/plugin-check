@@ -121,7 +121,7 @@ func declaredVarNames(rp *spec.ResolvedProject) map[string]bool {
 // missing knowledge (R4), and would break legitimate skips. A host that wants the new failure must
 // load the project it is checking against, which is exactly what the bed and live gathers do.
 func installUnresolvedClassifier(runner *kit.Runner, declared map[string]bool) {
-	runner.SetUnresolvedClassifier(func(_ *spec.Op, name string) kit.UnresolvedClass {
+	runner.SetUnresolvedClassifier(func(_ *spec.Step, name string) kit.UnresolvedClass {
 		if declared == nil || declared[name] {
 			return kit.UnresolvedConditional
 		}

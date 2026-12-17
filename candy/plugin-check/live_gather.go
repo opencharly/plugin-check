@@ -57,7 +57,7 @@ func wrapStepsFileSet(set *kit.LabelDescriptionSet, steps []spec.Step, origin st
 		return set
 	}
 	return &kit.LabelDescriptionSet{
-		Deploy: []kit.LabeledDescription{{Origin: "steps-file", Plan: steps}},
+		Deploy: []kit.LabeledDescription{{Origin: "steps-file", Step: steps}},
 	}
 }
 
@@ -154,18 +154,18 @@ func pluginCheckLivePod(ex *sdk.Executor, ctx context.Context, rp *spec.Resolved
 	var deployOverlay *spec.DeployNode
 	treeNode := tree[req.Name]
 	if node := resolveNestedNode(tree, req.Name); node != nil {
-		projectPlan = node.Plan
+		projectPlan = node.Step
 	} else {
-		projectPlan = treeNode.Plan
+		projectPlan = treeNode.Step
 	}
 	// (Loaded BEFORE the container resolve — moved up from below it — so the
 	// deliberately-stopped-root discriminator reads the same overlay the plan merge consumes.)
 	if dc, derr := loaderkit.LoadHostDeployConfigViaExecutor(ctx, ex); derr == nil && dc != nil {
 		if entry, ok := dc.Deploy[spec.DeployKey(req.Name, req.Instance)]; ok {
-			localPlan = entry.Plan
+			localPlan = entry.Step
 			deployOverlay = &entry
 		} else if entry, ok := dc.Deploy[req.Name]; ok {
-			localPlan = entry.Plan
+			localPlan = entry.Step
 			deployOverlay = &entry
 		}
 	}
@@ -229,7 +229,7 @@ func pluginCheckLivePod(ex *sdk.Executor, ctx context.Context, rp *spec.Resolved
 	// the member gathers.
 	baked := podLiveGatherBakedSet(meta, declaredStopped)
 	set := kit.MergeDeployDescriptions(baked, overlayPlan, req.Name)
-	set = wrapStepsFileSet(set, req.Plan, "pod:"+req.Name)
+	set = wrapStepsFileSet(set, req.Step, "pod:"+req.Name)
 	if set == nil || set.IsEmpty() {
 		return kit.CheckRunReply{NoSteps: true, Header: header}, nil
 	}
@@ -242,7 +242,7 @@ func pluginCheckLivePod(ex *sdk.Executor, ctx context.Context, rp *spec.Resolved
 	var hostCleanups []func()
 	for _, sec := range [][]kit.LabeledDescription{set.Candy, set.Box, set.Deploy} {
 		for _, ld := range sec {
-			v, cl := resolveHostVarsForSteps(ex, ctx, dir, ld.Plan, req.Instance)
+			v, cl := resolveHostVarsForSteps(ex, ctx, dir, ld.Step, req.Instance)
 			maps.Copy(hostVars, v)
 			hostCleanups = append(hostCleanups, cl...)
 		}
@@ -443,7 +443,7 @@ type vmCheckPlans struct {
 func (p vmCheckPlans) All() []spec.Step {
 	all := append([]spec.Step(nil), p.Deploy...)
 	for _, ld := range p.Candy {
-		all = append(all, ld.Plan...)
+		all = append(all, ld.Step...)
 	}
 	return all
 }
@@ -451,7 +451,7 @@ func (p vmCheckPlans) All() []spec.Step {
 // Set sections the plan for the staged walk: the added candies' descriptions in Candy, the
 // deployment's own steps in Deploy.
 func (p vmCheckPlans) Set(origin string) *kit.LabelDescriptionSet {
-	return &kit.LabelDescriptionSet{Candy: p.Candy, Deploy: []kit.LabeledDescription{{Origin: origin, Plan: p.Deploy}}}
+	return &kit.LabelDescriptionSet{Candy: p.Candy, Deploy: []kit.LabeledDescription{{Origin: origin, Step: p.Deploy}}}
 }
 
 // pluginLoadVmCheckPlans aggregates the VM deployment's check plan from the project tree, the
@@ -465,7 +465,7 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 	var projectPlan, localPlan []spec.Step
 	var addCandies []string
 	if nestedLeaf != nil {
-		projectPlan = nestedLeaf.Plan
+		projectPlan = nestedLeaf.Step
 		addCandies = nestedLeaf.AddCandy
 	} else {
 		entry, ok, ferr := deploykit.FindVmDeployNode(tree, name, vmName)
@@ -473,7 +473,7 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 			return vmCheckPlans{}, "", 0, fmt.Errorf("resolving project vm deploy plan for %q: %w", name, ferr)
 		}
 		if ok {
-			projectPlan = entry.Plan
+			projectPlan = entry.Step
 			addCandies = entry.AddCandy
 		}
 	}
@@ -483,7 +483,7 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 			return vmCheckPlans{}, "", 0, fmt.Errorf("resolving local vm deploy state for %q: %w", name, ferr)
 		}
 		if ok {
-			localPlan = entry.Plan
+			localPlan = entry.Step
 			if entry.VmState != nil {
 				if entry.VmState.SSHUser != "" {
 					outUser = entry.VmState.SSHUser
@@ -510,7 +510,7 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 	// an unresolvable include keeps the raw plan (the residual step then skips as before).
 	sections := []*[]spec.Step{&plans.Deploy}
 	for i := range plans.Candy {
-		sections = append(sections, &plans.Candy[i].Plan)
+		sections = append(sections, &plans.Candy[i].Step)
 	}
 	for _, sec := range sections {
 		if expanded, eErr := expandPlanIncludes(rp, *sec); eErr == nil {
@@ -588,7 +588,7 @@ func pluginCheckLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec.ResolvedP
 		return kit.CheckRunReply{Header: header, Passthrough: pass}, nil
 	}
 
-	if len(plan) == 0 && len(req.Plan) == 0 {
+	if len(plan) == 0 && len(req.Step) == 0 {
 		return kit.CheckRunReply{NoSteps: true}, nil
 	}
 	// Whole-run recording wrap seam: --steps-file injected steps run INSTEAD of
@@ -596,7 +596,7 @@ func pluginCheckLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec.ResolvedP
 	// start/stop steps, bracketing the phases). The runner then executes only
 	// the injected steps.
 	set := plans.Set("vm:" + vmName)
-	set = wrapStepsFileSet(set, req.Plan, "vm:"+vmName)
+	set = wrapStepsFileSet(set, req.Step, "vm:"+vmName)
 
 	// newPluginCheckRunner's VerbResolver reads THIS runner's live Exec() (a back-reference,
 	// plugin_runner.go) on every out-of-process verb dispatch, so `executor` — a plain
@@ -668,7 +668,7 @@ func pluginCheckLiveLocal(ex *sdk.Executor, ctx context.Context, rp *spec.Resolv
 	}
 	header := fmt.Sprintf("Local deploy: %s [%s]", req.Name, venue)
 
-	results, hadPlan, err := pluginRunLocalDeployScopePlan(ex, ctx, rp, dir, node, req.Name, req.Instance, req.Vars, executor, req.Plan, req.BedActions)
+	results, hadPlan, err := pluginRunLocalDeployScopePlan(ex, ctx, rp, dir, node, req.Name, req.Instance, req.Vars, executor, req.Step, req.BedActions)
 	if err != nil {
 		return kit.CheckRunReply{}, err
 	}
@@ -690,18 +690,18 @@ func pluginRunLocalDeployScopePlan(ex *sdk.Executor, ctx context.Context, rp *sp
 			// and ResolvedLocal carries the same fields this leg reads (plan).
 			var lt spec.ResolvedLocal
 			if uerr := json.Unmarshal(raw, &lt); uerr == nil {
-				plan = append(plan, lt.Plan...)
+				plan = append(plan, lt.Step...)
 			}
 		}
 	}
 	if node != nil {
-		plan = append(plan, node.Plan...)
+		plan = append(plan, node.Step...)
 	}
 	if dc, derr := loaderkit.LoadHostDeployConfigViaExecutor(ctx, ex); derr == nil && dc != nil {
 		if entry, ok := dc.Deploy[spec.DeployKey(image, instance)]; ok {
-			plan = append(plan, entry.Plan...)
+			plan = append(plan, entry.Step...)
 		} else if entry, ok := dc.Deploy[image]; ok {
-			plan = append(plan, entry.Plan...)
+			plan = append(plan, entry.Step...)
 		}
 	}
 	// include: steps splice at collect time (the include primitive's contract) — same
@@ -725,7 +725,7 @@ func pluginRunLocalDeployScopePlan(ex *sdk.Executor, ctx context.Context, rp *sp
 	if len(plan) == 0 && len(stepsOverride) == 0 {
 		return nil, false, nil
 	}
-	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: "local:" + image, Plan: plan}}}
+	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: "local:" + image, Step: plan}}}
 	set = wrapStepsFileSet(set, stepsOverride, "local:"+image)
 	env, hasRuntime := pluginResolverEnv(resolver)
 	env = withRunVars(env, vars)

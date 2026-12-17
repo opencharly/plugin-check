@@ -26,11 +26,11 @@ func pluginCheckLiveKubeVirt(ex *sdk.Executor, ctx context.Context, rp *spec.Res
 
 	// Plan: the kubevirt deploy node's own plan + its candy add steps (the in-guest plan
 	// walk). A dotted nested target chains through the shared deploy-chain resolver.
-	plan := append([]spec.Step(nil), entry.Plan...)
+	plan := append([]spec.Step(nil), entry.Step...)
 	if expanded, eErr := expandPlanIncludes(rp, plan); eErr == nil {
 		plan = expanded
 	}
-	if len(plan) == 0 && len(req.Plan) == 0 {
+	if len(plan) == 0 && len(req.Step) == 0 {
 		return kit.CheckRunReply{NoSteps: true}, nil
 	}
 	// The guest ssh executor: the managed alias carries User/Port/IdentityFile, so no
@@ -56,8 +56,8 @@ func pluginCheckLiveKubeVirt(ex *sdk.Executor, ctx context.Context, rp *spec.Res
 	}
 	resolver := kit.NewRuntimeCheckVarResolver(env)
 
-	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: "kubevirt:" + domainID, Plan: plan}}}
-	set = wrapStepsFileSet(set, req.Plan, "kubevirt:"+domainID)
+	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: "kubevirt:" + domainID, Step: plan}}}
+	set = wrapStepsFileSet(set, req.Step, "kubevirt:"+domainID)
 
 	envVars, hasRuntime := pluginResolverEnv(resolver)
 	envVars = withRunVars(envVars, req.Vars)

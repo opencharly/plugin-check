@@ -226,7 +226,7 @@ func findCharlyForCheck() string {
 // hostCheckRunCtx (command.go) with its OWN ctx (not the package-level cmdCtx that spans the whole
 // command dispatch) so a watchdog probe honours its own bounded context.
 func scoreLive(ctx context.Context, scoreName string, plan []spec.Step) (*spec.CheckRunResults, error) {
-	reply, err := hostCheckRunCtx(ctx, spec.CheckRunRequest{Mode: "score", Name: scoreName, Plan: plan})
+	reply, err := hostCheckRunCtx(ctx, spec.CheckRunRequest{Mode: "score", Name: scoreName, Step: plan})
 	if err != nil {
 		return nil, err
 	}

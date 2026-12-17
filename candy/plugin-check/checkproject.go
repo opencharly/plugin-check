@@ -97,7 +97,7 @@ func resolveCheckProjection(ex *sdk.Executor, ctx context.Context, entity, dir s
 	}
 	// The include-expanded scored plan (best-effort, matching the former seam's graceful degrade:
 	// an unresolvable include leaves the plan empty rather than failing the whole projection).
-	if plan, eErr := expandPlanIncludes(rp, node.Plan); eErr == nil {
+	if plan, eErr := expandPlanIncludes(rp, node.Step); eErr == nil {
 		proj.Plan = plan
 	}
 	return proj, nil
@@ -290,7 +290,7 @@ func collectIncludeSteps(rp *spec.ResolvedProject, kind, name string) ([]spec.St
 		if !ok {
 			return nil, fmt.Errorf("candy %q not found (available: %s)", name, sortedMapKeys(rp.CandyModels))
 		}
-		return append([]spec.Step(nil), m.Plan...), nil
+		return append([]spec.Step(nil), m.Step...), nil
 
 	case "box":
 		// rp.BoxPlans carries the host-flattened base-chain acceptance plan per box (candy-chain
@@ -312,7 +312,7 @@ func collectIncludeSteps(rp *spec.ResolvedProject, kind, name string) ([]spec.St
 		if err := json.Unmarshal(raw, &pod); err != nil {
 			return nil, fmt.Errorf("pod %q decode: %w", name, err)
 		}
-		return append([]spec.Step(nil), pod.Plan...), nil
+		return append([]spec.Step(nil), pod.Step...), nil
 
 	case "vm":
 		raw, ok := templateBody(rp, "vm", name)
@@ -325,7 +325,7 @@ func collectIncludeSteps(rp *spec.ResolvedProject, kind, name string) ([]spec.St
 		if err := json.Unmarshal(raw, &vm); err != nil {
 			return nil, fmt.Errorf("vm %q decode: %w", name, err)
 		}
-		return append([]spec.Step(nil), vm.Plan...), nil
+		return append([]spec.Step(nil), vm.Step...), nil
 	}
 	return nil, fmt.Errorf("unhandled include kind %q", kind)
 }

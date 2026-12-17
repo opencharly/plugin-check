@@ -4,7 +4,7 @@ package check
 // plugin-resident port of the former core hostCheckRunScore +
 // charly/check_runner_live.go's RunCheckLive/scoreOnePodBucket/resolveScoringChain — the AI
 // harness's end-of-iteration scorer, walking the SUBSTITUTED scoring plan (nonce-carrying,
-// req.Plan) against the live deployments its check:/agent-check: steps target via each step's
+// req.Step) against the live deployments its check:/agent-check: steps target via each step's
 // loader-derived Op.Venue. Unlike "box"/"live"/"feature-live" (reached via CheckCmd leaves calling
 // hostCheckRun), "score" is reached from harness_loop.go's scoreLive — a DIFFERENT call site that
 // needs its OWN per-call ctx (a watchdog probe's bounded context), not the package-level cmdCtx —
@@ -32,11 +32,11 @@ import (
 	"github.com/opencharly/spec/spec"
 )
 
-// pluginCheckRunScore is the "score" mode: walk the substituted scoring plan (req.Plan) against
+// pluginCheckRunScore is the "score" mode: walk the substituted scoring plan (req.Step) against
 // the live deployments its steps target, returning the per-step verdicts in reply.Score. The port
 // of the former core hostCheckRunScore.
 func pluginCheckRunScore(ex *sdk.Executor, ctx context.Context, req spec.CheckRunRequest) (kit.CheckRunReply, error) {
-	results, err := pluginRunCheckLive(ex, ctx, req.Name, req.Plan)
+	results, err := pluginRunCheckLive(ex, ctx, req.Name, req.Step)
 	if err != nil {
 		return kit.CheckRunReply{}, err
 	}
@@ -216,7 +216,7 @@ func pluginScoreOneVenueBucket(ex *sdk.Executor, ctx context.Context, dir string
 		// Run the single step via RunPlan against the bucket's runner.
 		set := &kit.LabelDescriptionSet{Candy: []kit.LabeledDescription{{
 			Origin: "pod:" + venue,
-			Plan:   []spec.Step{e.step},
+			Step:   []spec.Step{e.step},
 		}}}
 		results := kit.RunPlan(ctx, runner, set, false)
 		if !isScored(e.step) {

@@ -221,11 +221,11 @@ func candyAddDescriptions(rp *spec.ResolvedProject, addCandies []string) ([]kit.
 			continue
 		}
 		m := rp.CandyModels[name]
-		plan := venueAppliedSteps(deploykit.BakeableSteps(m.Plan))
+		plan := venueAppliedSteps(deploykit.BakeableSteps(m.Step))
 		if len(plan) == 0 {
 			continue
 		}
-		out = append(out, kit.LabeledDescription{Origin: "candy:" + name, Plan: plan, Vars: m.Vars})
+		out = append(out, kit.LabeledDescription{Origin: "candy:" + name, Step: plan, Vars: m.Vars})
 	}
 	return out, nil
 }

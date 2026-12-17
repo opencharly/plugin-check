@@ -288,5 +288,5 @@ func loadDescriptionsFromDir(ctx context.Context, score string) *kit.LabelDescri
 	if err != nil || len(reply.Plan) == 0 {
 		return nil
 	}
-	return &kit.LabelDescriptionSet{Candy: []kit.LabeledDescription{{Origin: scoredPlanOrigin, Plan: reply.Plan}}}
+	return &kit.LabelDescriptionSet{Candy: []kit.LabeledDescription{{Origin: scoredPlanOrigin, Step: reply.Plan}}}
 }
