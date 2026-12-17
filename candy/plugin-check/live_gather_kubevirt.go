@@ -27,9 +27,6 @@ func pluginCheckLiveKubeVirt(ex *sdk.Executor, ctx context.Context, rp *spec.Res
 	// Plan: the kubevirt deploy node's own plan + its candy add steps (the in-guest plan
 	// walk). A dotted nested target chains through the shared deploy-chain resolver.
 	plan := append([]spec.Step(nil), entry.Step...)
-	if expanded, eErr := expandPlanIncludes(rp, plan); eErr == nil {
-		plan = expanded
-	}
 	if len(plan) == 0 && len(req.Step) == 0 {
 		return kit.CheckRunReply{NoSteps: true}, nil
 	}

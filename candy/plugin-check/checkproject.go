@@ -5,22 +5,15 @@ package check
 // host seam is GONE: the plugin fetches the generic resolved-project envelope
 // (InvokeProvider("build","project") — candy/plugin-build's build:project word, #55 step3 unit 3b)
 // and derives every field the harness leaves consume —
-// bed-vs-iterate classification, the iterate sandbox class, the include-expanded scored plan, and
+// bed-vs-iterate classification, the iterate sandbox class, the scored plan, and
 // the kind:agent catalog — directly from it. The ONE fact the envelope cannot carry (the per-host
 // pod-overlay disposability) rides the thin retained "pod-disposable" host seam.
 //
-// The include-splicer (expandPlanIncludes) + the sandbox classifier (resolveIterateSandbox)
-// relocated here from charly/check_include.go + charly/check_score_kind.go — they are pure over the
-// envelope's Deploy tree / CandyModels / BoxPlans / Templates, so a plugin computes them with no
-// core loader.
-
 import (
 	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
-	"strings"
 
 	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/loaderkit"
@@ -95,11 +88,7 @@ func resolveCheckProjection(ex *sdk.Executor, ctx context.Context, entity, dir s
 			proj.PodTargetDisposable = disp
 		}
 	}
-	// The include-expanded scored plan (best-effort, matching the former seam's graceful degrade:
-	// an unresolvable include leaves the plan empty rather than failing the whole projection).
-	if plan, eErr := expandPlanIncludes(rp, node.Step); eErr == nil {
-		proj.Plan = plan
-	}
+	proj.Plan = slices.Clone(node.Step)
 	return proj, nil
 }
 
@@ -207,129 +196,6 @@ func targetKindForDeploy(node *spec.Deploy) string {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Include-splicer (relocated from charly/check_include.go, rewritten over the envelope). A
-// `- include: <kind>:<name>` step splices the referenced entity's plan steps in place (recursively,
-// cycle-safe). candy → rp.CandyModels[name].Plan; box → rp.BoxPlans[name] (host-flattened
-// base-chain plan); pod → the rp.Templates raw body decoded into spec.ResolvedPod, the contract's
-// resolve-to-envelope form (the same target plugin-substrate projects an authored `pod:` body
-// into; the authoring body itself lives in plugin-substrate's CUE module since spec#304 unit 3,
-// so there is no spec.Pod to decode); vm → spec.Vm (a plugin MAY decode a concrete kind; the
-// kernel may not).
-// ---------------------------------------------------------------------------
-
-// includeKinds enumerates the valid `<kind>` discriminator values.
-var includeKinds = []string{"candy", "box", "pod", "vm"}
-
-// expandPlanIncludes walks plan, replacing every `include:` step with the referenced entity's plan
-// steps (recursively, cycle-safe). Non-include steps pass through unchanged.
-func expandPlanIncludes(rp *spec.ResolvedProject, plan []spec.Step) ([]spec.Step, error) {
-	return expandPlanIncludesInner(rp, plan, map[string]bool{})
-}
-
-func expandPlanIncludesInner(rp *spec.ResolvedProject, plan []spec.Step, visited map[string]bool) ([]spec.Step, error) {
-	var out []spec.Step
-	for _, s := range plan {
-		if !s.IsInclude() {
-			out = append(out, s)
-			continue
-		}
-		ref := strings.TrimSpace(s.Include)
-		if visited[ref] {
-			return nil, fmt.Errorf("include cycle detected at %q", ref)
-		}
-		kind, name, err := splitIncludeRef(ref)
-		if err != nil {
-			return nil, err
-		}
-		steps, err := collectIncludeSteps(rp, kind, name)
-		if err != nil {
-			return nil, fmt.Errorf("include %q: %w", ref, err)
-		}
-		// Stamp the source origin for reporting when not already set.
-		origin := kind + ":" + name
-		for i := range steps {
-			if steps[i].Origin == "" {
-				steps[i].Origin = origin
-			}
-		}
-		visited[ref] = true
-		expanded, err := expandPlanIncludesInner(rp, steps, visited)
-		delete(visited, ref)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, expanded...)
-	}
-	return out, nil
-}
-
-// splitIncludeRef splits a `<kind>:<name>` include directive into its kind and name, validating the
-// kind against includeKinds.
-func splitIncludeRef(ref string) (kind, name string, err error) {
-	before, after, ok := strings.Cut(ref, ":")
-	if !ok {
-		return "", "", fmt.Errorf("include %q: expected <kind>:<name> (one of: %s)", ref, strings.Join(includeKinds, ", "))
-	}
-	kind = strings.TrimSpace(before)
-	name = strings.TrimSpace(after)
-	if name == "" {
-		return "", "", fmt.Errorf("include %q: missing entity name after kind %q", ref, kind)
-	}
-	if slices.Contains(includeKinds, kind) {
-		return kind, name, nil
-	}
-	return "", "", fmt.Errorf("include %q: invalid kind %q (one of: %s)", ref, kind, strings.Join(includeKinds, ", "))
-}
-
-// collectIncludeSteps returns the referenced entity's plan steps off the envelope.
-func collectIncludeSteps(rp *spec.ResolvedProject, kind, name string) ([]spec.Step, error) {
-	switch kind {
-	case "candy":
-		m, ok := rp.CandyModels[name]
-		if !ok {
-			return nil, fmt.Errorf("candy %q not found (available: %s)", name, sortedMapKeys(rp.CandyModels))
-		}
-		return append([]spec.Step(nil), m.Step...), nil
-
-	case "box":
-		// rp.BoxPlans carries the host-flattened base-chain acceptance plan per box (candy-chain
-		// bakeable steps + the box-level bakeable plan), keyed by QUALIFIED name — the exact result
-		// the former in-core box arm produced via CollectDescriptions. A box with no plan (or a
-		// missing box) is absent from the map.
-		steps, ok := rp.BoxPlans[name]
-		if !ok {
-			return nil, fmt.Errorf("box %q not found or produced no plan (available: %s)", name, sortedMapKeys(rp.BoxPlans))
-		}
-		return append([]spec.Step(nil), steps...), nil
-
-	case "pod":
-		raw, ok := templateBody(rp, "pod", name)
-		if !ok {
-			return nil, fmt.Errorf("pod %q not found (available: %s)", name, sortedTemplateKeys(rp, "pod"))
-		}
-		var pod spec.ResolvedPod
-		if err := json.Unmarshal(raw, &pod); err != nil {
-			return nil, fmt.Errorf("pod %q decode: %w", name, err)
-		}
-		return append([]spec.Step(nil), pod.Step...), nil
-
-	case "vm":
-		raw, ok := templateBody(rp, "vm", name)
-		if !ok {
-			return nil, fmt.Errorf("vm %q not found (available: %s)", name, sortedTemplateKeys(rp, "vm"))
-		}
-		// spec.Vm was deleted with the vm body (opencharly/spec#304 unit 8); the surviving contract
-		// type is the resolve envelope, which carries the same `plan` field.
-		var vm spec.ResolvedVm
-		if err := json.Unmarshal(raw, &vm); err != nil {
-			return nil, fmt.Errorf("vm %q decode: %w", name, err)
-		}
-		return append([]spec.Step(nil), vm.Step...), nil
-	}
-	return nil, fmt.Errorf("unhandled include kind %q", kind)
-}
-
 // templateBody returns the raw pod:/vm: template body from the envelope's opaque template maps.
 func templateBody(rp *spec.ResolvedProject, kind, name string) (json.RawMessage, bool) {
 	if rp == nil || rp.Templates == nil {
@@ -344,27 +210,4 @@ func templateBody(rp *spec.ResolvedProject, kind, name string) (json.RawMessage,
 	}
 	raw, ok := m[name]
 	return raw, ok
-}
-
-func sortedTemplateKeys(rp *spec.ResolvedProject, kind string) string {
-	if rp == nil || rp.Templates == nil {
-		return ""
-	}
-	switch kind {
-	case "pod":
-		return sortedMapKeys(rp.Templates.Pod)
-	case "vm":
-		return sortedMapKeys(rp.Templates.VM)
-	}
-	return ""
-}
-
-// sortedMapKeys returns the map's keys sorted + comma-joined (for a friendly not-found hint).
-func sortedMapKeys[T any](m map[string]T) string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return strings.Join(keys, ", ")
 }

@@ -170,11 +170,6 @@ func pluginCheckLivePod(ex *sdk.Executor, ctx context.Context, rp *spec.Resolved
 		}
 	}
 	overlayPlan := append(append([]spec.Step(nil), projectPlan...), localPlan...)
-	// include: steps splice at collect time (the include primitive's contract) — same
-	// expansion the VM arm applies; a residual include: step would no-op as a skip.
-	if expanded, eErr := expandPlanIncludes(rp, overlayPlan); eErr == nil {
-		overlayPlan = expanded
-	}
 
 	engine, containerName, err := resolveBedContainer(ctx, req.Name, req.Instance)
 	declaredStopped := false
@@ -503,20 +498,6 @@ func pluginLoadVmCheckPlans(ctx context.Context, ex *sdk.Executor, rp *spec.Reso
 		return vmCheckPlans{}, "", 0, addErr
 	}
 	plans.Candy = addDescs
-	// include: steps splice at collect time (the include primitive's contract) — the
-	// check-project projection expands them, and the live gather must too, or a residual
-	// include: step reaches the walk and no-ops as a skip ("include expanded at collect
-	// time") with its referenced steps never executing. Best-effort like the projection:
-	// an unresolvable include keeps the raw plan (the residual step then skips as before).
-	sections := []*[]spec.Step{&plans.Deploy}
-	for i := range plans.Candy {
-		sections = append(sections, &plans.Candy[i].Step)
-	}
-	for _, sec := range sections {
-		if expanded, eErr := expandPlanIncludes(rp, *sec); eErr == nil {
-			*sec = expanded
-		}
-	}
 	if outPort == 0 {
 		return vmCheckPlans{}, "", 0, fmt.Errorf("vm %q has no recorded ssh publication — deploy it first (`charly deploy add`)", domainID)
 	}
@@ -703,11 +684,6 @@ func pluginRunLocalDeployScopePlan(ex *sdk.Executor, ctx context.Context, rp *sp
 		} else if entry, ok := dc.Deploy[image]; ok {
 			plan = append(plan, entry.Step...)
 		}
-	}
-	// include: steps splice at collect time (the include primitive's contract) — same
-	// expansion the VM/pod arms apply; a residual include: step would no-op as a skip.
-	if expanded, eErr := expandPlanIncludes(rp, plan); eErr == nil {
-		plan = expanded
 	}
 
 	user := os.Getenv("USER")

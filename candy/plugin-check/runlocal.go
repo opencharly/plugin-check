@@ -240,13 +240,12 @@ func runSinglePhaseHarness(
 	if err != nil {
 		return nil, fmt.Errorf("substitute harness nonces: %w", err)
 	}
-	preAIResults, preFingerprints, preTagFingerprints := synthesizeScoreBaseline(commonOpts.ScoreName, scoringPlan)
+	preAIResults, preFingerprints := synthesizeScoreBaseline(commonOpts.ScoreName, scoringPlan)
 	opts := commonOpts
 	opts.MergedPlan = mergedPlan
 	opts.ScoringPlan = scoringPlan
 	opts.PreAIStep = preAIResults
 	opts.PreFingerprints = preFingerprints
-	opts.PreTagFingerprints = preTagFingerprints
 	return RunHarness(ctx, opts, layout)
 }
 

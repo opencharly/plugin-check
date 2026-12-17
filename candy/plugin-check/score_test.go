@@ -17,8 +17,6 @@ func TestClassify_VerdictMatrix(t *testing.T) {
 	const (
 		fpA = "sha256:aaa"
 		fpB = "sha256:bbb"
-		tgA = "sha256:tagA"
-		tgB = "sha256:tagB"
 	)
 	cases := []struct {
 		name string
@@ -38,9 +36,6 @@ func TestClassify_VerdictMatrix(t *testing.T) {
 		{"body changed + passing is tampered",
 			StepState{Present: true, Status: "fail", Fingerprint: fpA},
 			StepState{Present: true, Status: "pass", Fingerprint: fpB}, VerdictTampered},
-		{"tags-only change is retagged",
-			StepState{Present: true, Status: "pass", Fingerprint: fpA, TagFingerprint: tgA},
-			StepState{Present: true, Status: "pass", Fingerprint: fpA, TagFingerprint: tgB}, VerdictRetagged},
 		{"pass→fail is regressed",
 			StepState{Present: true, Status: "pass", Fingerprint: fpA},
 			StepState{Present: true, Status: "fail", Fingerprint: fpA}, VerdictRegressed},
@@ -58,23 +53,6 @@ func TestClassify_VerdictMatrix(t *testing.T) {
 		if got := Classify(c.pre, c.post); got != c.want {
 			t.Errorf("%s: Classify() = %q, want %q", c.name, got, c.want)
 		}
-	}
-}
-
-func TestFingerprintTags_DeterministicAndOrderInsensitive(t *testing.T) {
-	a := FingerprintTags([]string{"b", "a", "c"})
-	b := FingerprintTags([]string{"c", "b", "a"})
-	if a != b {
-		t.Errorf("FingerprintTags is order-sensitive: %q != %q", a, b)
-	}
-	if a == FingerprintTags([]string{"a", "b"}) {
-		t.Error("distinct tag sets share a fingerprint")
-	}
-	if len(a) < 7 || a[:7] != "sha256:" {
-		t.Errorf("fingerprint not sha256-prefixed: %q", a)
-	}
-	if FingerprintTags(nil) != FingerprintTags([]string{}) {
-		t.Error("nil and empty tag sets must fingerprint identically")
 	}
 }
 

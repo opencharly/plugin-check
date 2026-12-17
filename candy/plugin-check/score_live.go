@@ -11,8 +11,8 @@ package check
 // so command.go's dispatch splits into hostCheckRun (cmdCtx) / hostCheckRunCtx (explicit ctx),
 // both routing through the SAME Mode switch (R3).
 //
-// Every dependency was already portable: scoredSteps/topoSortScored/groupScoredByPod/
-// bucketSteps/skippedStepScore/isEphemeralDeploy/ephemeralKeepOnFailure (live_scoring.go, Unit A),
+// Every dependency was already portable: scoredSteps/groupScoredByPod/
+// bucketSteps/isEphemeralDeploy/ephemeralKeepOnFailure (live_scoring.go, Unit A),
 // isScored/scoredPlanOrigin (score.go, Unit A), deploykit.ResolveDeployChain/
 // RootExecutorForDeployNode/ContainerChain, resolveHostVarsForSteps (members.go), and
 // newPluginCheckRunner (plugin_runner.go) for the per-bucket runner. deployRoots comes off the
@@ -59,11 +59,8 @@ func pluginRunCheckLive(ex *sdk.Executor, ctx context.Context, scoreName string,
 		}
 	}
 
-	// Topologically order by depends_on, then group consecutive same-venue runs.
-	sorted, cyclic := topoSortScored(entries)
-
+	// Step order is the declared plan order; group only adjacent same-venue steps.
 	out := &spec.CheckRunResults{Box: "score:" + scoreName, Mode: "run"}
-	verdictByID := make(map[string]string, len(entries))
 
 	dir, _ := os.Getwd()
 	var deployRoots map[string]spec.DeployNode
@@ -81,39 +78,22 @@ func pluginRunCheckLive(ex *sdk.Executor, ctx context.Context, scoreName string,
 		}
 	}
 
-	for _, bucket := range groupScoredByPod(sorted) {
+	for _, bucket := range groupScoredByPod(entries) {
 		if len(bucket) == 0 {
 			continue
 		}
-		pluginScoreOneVenueBucket(ex, ctx, dir, bucket, deployRoots, declared, out, verdictByID)
+		pluginScoreOneVenueBucket(ex, ctx, dir, bucket, deployRoots, declared, out)
 	}
 
-	// Cyclic scored steps get a deterministic fail verdict.
-	for _, e := range cyclic {
-		if !isScored(e.step) {
-			continue
-		}
-		out.Step = append(out.Step, spec.StepScore{
-			ID:            e.id,
-			Origin:        "pod:" + e.step.Venue,
-			Text:          e.step.KeywordText(),
-			Tag:           kit.EffectiveTags(e.step.Tag),
-			Status:        "fail",
-			SkippedReason: "cycle: step is part of a depends_on cycle",
-		})
-		out.Summary.Total++
-		out.Summary.Fail++
-		verdictByID[e.id] = "fail"
-	}
 	return out, nil
 }
 
-// pluginScoreOneVenueBucket scores one same-venue bucket of (topologically ordered) scored steps:
+// pluginScoreOneVenueBucket scores one same-venue bucket of declaration-ordered steps:
 // it optionally ephemeral-wraps the venue (deploy add / del), resolves and reachability-probes the
 // scoring executor chain, builds the bucket's runner, then runs each step — appending verdicts to
-// out and recording them in verdictByID. The port of charly/check_runner_live.go's
+// out. The port of charly/check_runner_live.go's
 // scoreOnePodBucket.
-func pluginScoreOneVenueBucket(ex *sdk.Executor, ctx context.Context, dir string, bucket []scoredStep, deployRoots map[string]spec.DeployNode, declared map[string]bool, out *spec.CheckRunResults, verdictByID map[string]string) {
+func pluginScoreOneVenueBucket(ex *sdk.Executor, ctx context.Context, dir string, bucket []scoredStep, deployRoots map[string]spec.DeployNode, declared map[string]bool, out *spec.CheckRunResults) {
 	venue := bucket[0].step.Venue
 
 	var ephemeralCleanup func(bool)
@@ -185,30 +165,19 @@ func pluginScoreOneVenueBucket(ex *sdk.Executor, ctx context.Context, dir string
 		}, declared)
 	}
 
+	bucketFailed := false
 	for _, e := range bucket {
-		// depends_on cascade — only matters for scored steps.
-		if isScored(e.step) {
-			if blocked := kit.FirstUnmetDepStep(e.step, verdictByID); blocked != "" {
-				out.Step = append(out.Step, skippedStepScore(e, venue, blocked))
-				out.Summary.Total++
-				out.Summary.Skip++
-				verdictByID[e.id] = "skipped"
-				continue
-			}
-		}
-
 		if reachableErr != nil {
 			if isScored(e.step) {
 				out.Step = append(out.Step, spec.StepScore{
 					ID:     e.id,
 					Origin: "pod:" + venue,
 					Text:   e.step.KeywordText(),
-					Tag:    kit.EffectiveTags(e.step.Tag),
 					Status: "fail",
 				})
 				out.Summary.Total++
 				out.Summary.Fail++
-				verdictByID[e.id] = "fail"
+				bucketFailed = true
 			}
 			continue
 		}
@@ -230,7 +199,6 @@ func pluginScoreOneVenueBucket(ex *sdk.Executor, ctx context.Context, dir string
 			ID:      e.id,
 			Origin:  "pod:" + venue,
 			Text:    e.step.KeywordText(),
-			Tag:     kit.EffectiveTags(e.step.Tag),
 			Keyword: string(kit.KeywordOf(&e.step)),
 			Status:  status,
 		}
@@ -242,24 +210,16 @@ func pluginScoreOneVenueBucket(ex *sdk.Executor, ctx context.Context, dir string
 		switch status {
 		case "pass":
 			out.Summary.Pass++
-			verdictByID[e.id] = "pass"
 		case "fail":
 			out.Summary.Fail++
-			verdictByID[e.id] = "fail"
+			bucketFailed = true
 		default: // skip
 			out.Summary.Skip++
-			verdictByID[e.id] = "fail"
+			bucketFailed = true
 		}
 	}
 
 	if ephemeralCleanup != nil {
-		bucketFailed := false
-		for _, e := range bucket {
-			if v, ok := verdictByID[e.id]; ok && v == "fail" {
-				bucketFailed = true
-				break
-			}
-		}
 		ephemeralCleanup(bucketFailed)
 	}
 	kit.CloseHostCleanups(hostCleanups)

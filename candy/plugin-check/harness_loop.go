@@ -86,9 +86,6 @@ type HarnessOpts struct {
 
 	// PreFingerprints maps step id -> body fingerprint at baseline.
 	PreFingerprints map[string]string
-
-	// PreTagFingerprints maps step id -> tag fingerprint at baseline.
-	PreTagFingerprints map[string]string
 }
 
 // IterationState captures one iteration's outputs.
@@ -740,10 +737,9 @@ func dispatchRunnerAndScore(
 	iterTagSuffix := fmt.Sprintf("charlycheck-%s-iter%d", layout.RunID, k)
 	iterRef := fmt.Sprintf("ghcr.io/opencharly/%s:%s", opts.TargetImage, iterTagSuffix)
 	var (
-		testOut             []byte
-		parsed              *spec.CheckRunResults
-		postFingerprints    map[string]string
-		postTagFingerprints map[string]string
+		testOut          []byte
+		parsed           *spec.CheckRunResults
+		postFingerprints map[string]string
 	)
 
 	if useLivePlan {
@@ -767,7 +763,6 @@ func dispatchRunnerAndScore(
 			_ = os.WriteFile(filepath.Join(iterDir, "test-output.yaml"), testOut, 0o644)
 		}
 		postFingerprints = opts.PreFingerprints
-		postTagFingerprints = opts.PreTagFingerprints
 	} else if !opts.SkipRebuild {
 		buildLog := filepath.Join(iterDir, "build.log")
 		buildDur, buildErr := buildImageFn(ctx, layout.RepoDir, opts.TargetImage, iterTagSuffix, buildLog)
@@ -802,7 +797,6 @@ func dispatchRunnerAndScore(
 		_ = os.WriteFile(filepath.Join(iterDir, "test-output.yaml"), out, 0o644)
 		postSet := loadDescriptionsFromDir(ctx, opts.ScoreName)
 		postFingerprints = FingerprintSet(postSet)
-		postTagFingerprints = collectTagFingerprints(postSet)
 	}
 
 	if parsed == nil {
@@ -815,25 +809,20 @@ func dispatchRunnerAndScore(
 	if postFingerprints == nil {
 		postFingerprints = map[string]string{}
 	}
-	if postTagFingerprints == nil {
-		postTagFingerprints = map[string]string{}
-	}
 
 	postByID := stepScoresByID(parsed)
 	for _, pre := range opts.PreAIStep {
 		preState := StepState{
-			Present:        true,
-			Fingerprint:    opts.PreFingerprints[pre.ID],
-			Status:         pre.Status,
-			TagFingerprint: opts.PreTagFingerprints[pre.ID],
+			Present:     true,
+			Fingerprint: opts.PreFingerprints[pre.ID],
+			Status:      pre.Status,
 		}
 		var postState StepState
 		if post, ok := postByID[pre.ID]; ok {
 			postState = StepState{
-				Present:        true,
-				Fingerprint:    postFingerprints[pre.ID],
-				Status:         post.Status,
-				TagFingerprint: postTagFingerprints[pre.ID],
+				Present:     true,
+				Fingerprint: postFingerprints[pre.ID],
+				Status:      post.Status,
 			}
 		}
 		v := Classify(preState, postState)

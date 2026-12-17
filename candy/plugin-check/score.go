@@ -17,7 +17,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/opencharly/sdk/kit"
@@ -89,16 +88,12 @@ func stepScoresByID(r *spec.CheckRunResults) map[string]spec.StepScore {
 // Fingerprinting
 // ---------------------------------------------------------------------------
 
-// FingerprintStep returns a stable SHA256 fingerprint of a Step's semantic content.
-// Deterministic; insensitive to tag ordering; sensitive to keyword prose + every
-// embedded Op field. Output: "sha256:<64 hex>".
+// FingerprintStep hashes the signed step body. Runtime venue and origin are
+// excluded by the Step codec.
 func FingerprintStep(s spec.Step) string {
-	clone := s
-	clone.Tag = append([]string(nil), s.Tag...)
-	sort.Strings(clone.Tag)
-	out, err := yaml.Marshal(clone)
+	out, err := yaml.Marshal(s)
 	if err != nil {
-		return fmt.Sprintf("MARSHAL_ERR:%s", clone.KeywordText())
+		return fmt.Sprintf("MARSHAL_ERR:%s", s.KeywordText())
 	}
 	sum := sha256.Sum256(out)
 	return "sha256:" + hex.EncodeToString(sum[:])
@@ -121,31 +116,6 @@ func FingerprintSet(set *kit.LabelDescriptionSet) map[string]string {
 	return out
 }
 
-// collectTagFingerprints returns every step's tag fingerprint keyed by step id.
-func collectTagFingerprints(set *kit.LabelDescriptionSet) map[string]string {
-	out := make(map[string]string)
-	if set == nil {
-		return out
-	}
-	for _, sec := range [][]kit.LabeledDescription{set.Candy, set.Box, set.Deploy} {
-		for _, ld := range sec {
-			for sIdx, step := range ld.Step {
-				id := kit.EffectiveStepID(&step, ld.Origin, sIdx)
-				out[id] = FingerprintTags(step.Tag)
-			}
-		}
-	}
-	return out
-}
-
-// FingerprintTags returns a canonical SHA256 over the sorted tag set.
-func FingerprintTags(tags []string) string {
-	sorted := append([]string(nil), tags...)
-	sort.Strings(sorted)
-	sum := sha256.Sum256([]byte(strings.Join(sorted, "\n")))
-	return "sha256:" + hex.EncodeToString(sum[:])
-}
-
 // ---------------------------------------------------------------------------
 // Verdict classification
 // ---------------------------------------------------------------------------
@@ -159,7 +129,6 @@ const (
 	VerdictUnchanged Verdict = "unchanged"
 	VerdictRegressed Verdict = "regressed"
 	VerdictTampered  Verdict = "tampered"
-	VerdictRetagged  Verdict = "retagged"
 	VerdictAdded     Verdict = "added"
 	VerdictSkipped   Verdict = "skipped"
 )
@@ -167,10 +136,9 @@ const (
 // StepState summarizes one step's state at a point in time (baseline or
 // post-iteration). Present==false means the step was absent from that set.
 type StepState struct {
-	Present        bool
-	Fingerprint    string // "" when !Present
-	Status         string // "pass" | "fail" | "skip" | "skipped" | "" (not run)
-	TagFingerprint string
+	Present     bool
+	Fingerprint string // "" when !Present
+	Status      string // "pass" | "fail" | "skip" | "skipped" | "" (not run)
 }
 
 // Classify compares a step's baseline state to its post-iteration state and returns
@@ -187,13 +155,9 @@ func Classify(pre, post StepState) Verdict {
 	}
 
 	bodyChanged := pre.Fingerprint != "" && post.Fingerprint != "" && pre.Fingerprint != post.Fingerprint
-	tagsChanged := pre.TagFingerprint != "" && post.TagFingerprint != "" && pre.TagFingerprint != post.TagFingerprint
 
 	if bodyChanged && post.Status == "pass" {
 		return VerdictTampered
-	}
-	if !bodyChanged && tagsChanged {
-		return VerdictRetagged
 	}
 	if pre.Status == "pass" && post.Status == "fail" {
 		return VerdictRegressed
@@ -212,11 +176,10 @@ func Classify(pre, post StepState) Verdict {
 // synthesizeScoreBaseline builds the pre-AI baseline from the scored steps, marking
 // each check:/agent-check: step status: fail at baseline. IDs match the
 // declaration-order ids the "score"-mode pluginRunCheckLive (score_live.go) emits.
-func synthesizeScoreBaseline(scoreName string, plan []spec.Step) ([]spec.StepScore, map[string]string, map[string]string) {
+func synthesizeScoreBaseline(scoreName string, plan []spec.Step) ([]spec.StepScore, map[string]string) {
 	_ = scoreName
 	var out []spec.StepScore
 	fps := make(map[string]string)
-	tagFps := make(map[string]string)
 	for i := range plan {
 		s := plan[i]
 		if !isScored(s) {
@@ -227,14 +190,12 @@ func synthesizeScoreBaseline(scoreName string, plan []spec.Step) ([]spec.StepSco
 			ID:      id,
 			Origin:  "pod:" + s.Venue,
 			Text:    s.KeywordText(),
-			Tag:     kit.EffectiveTags(s.Tag),
 			Keyword: string(kit.KeywordOf(&s)),
 			Status:  "fail",
 		})
 		fps[id] = FingerprintStep(s)
-		tagFps[id] = FingerprintTags(s.Tag)
 	}
-	return out, fps, tagFps
+	return out, fps
 }
 
 // ---------------------------------------------------------------------------
