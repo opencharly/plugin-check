@@ -23,7 +23,7 @@ import (
 // checkProjection is the resolved check-project projection (the former spec.CheckConfigReply).
 // IsBed/HasNode/HasIterate classify `charly check run <name>` into the deterministic bed path vs the
 // AI iterate loop; SandboxKind/SandboxName are the iterate sandbox target ("pod"|"vm"|"host");
-// PodTargetDisposable is the per-run pod-restart gate; IterateJSON/Plan/AgentBodies feed the iterate
+// PodTargetDisposable is the per-run pod-restart gate; IterateJSON/Plan/Project feed the iterate
 // orchestration. Fields absent for a non-iterate entity / no-project stay zero.
 type checkProjection struct {
 	IsBed               bool
@@ -34,6 +34,7 @@ type checkProjection struct {
 	PodTargetDisposable bool
 	IterateJSON         json.RawMessage
 	Plan                []spec.Step
+	Project             *spec.ResolvedProject
 	AgentBodies         map[string]json.RawMessage
 }
 
@@ -52,7 +53,7 @@ func resolveCheckProjection(ex *sdk.Executor, ctx context.Context, entity, dir s
 		return checkProjection{}, err
 	}
 
-	proj := checkProjection{AgentBodies: rp.AgentBodies}
+	proj := checkProjection{Project: rp, AgentBodies: rp.AgentBodies}
 	if entity == "" {
 		return proj, nil
 	}

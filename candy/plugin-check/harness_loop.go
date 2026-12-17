@@ -60,7 +60,7 @@ type HarnessOpts struct {
 	// Phase / PhaseTotal carry progressive-scoping context (0/0 = single-pass).
 	Phase            int
 	PhaseTotal       int
-	Agent            *spec.AgentExecSpec
+	Agent            *spec.Harness
 	Prompt           string // template; per-iter substitution at render time
 	TargetImage      string
 	Tag              string
@@ -564,7 +564,7 @@ func runOneIteration(
 		substCtx.AppendEnv(opts.Iterate.Env)
 	}
 	if opts.Agent != nil {
-		substCtx.AppendEnv(opts.Agent.Env)
+		substCtx.AppendEnv(harnessTextEnv(opts.Agent.Env))
 	}
 	promptText := Substitute(opts.Prompt, substCtx)
 	if err := writePrompt(layout, k, promptText); err != nil {
@@ -616,11 +616,11 @@ func dispatchRunnerAndScore(
 	watchdogStarted := false
 	var watchdogDone chan struct{}
 	if len(opts.ScoringPlan) > 0 {
-		checkInterval, _ := ParseAgentTimeout(opts.Agent.ProgressCheckInterval)
+		checkInterval, _ := ParseAgentTimeout(opts.Agent.Progress.Interval)
 		if checkInterval == 0 {
 			checkInterval = DefaultProgressCheckInterval
 		}
-		noImpTimeout, _ := ParseAgentTimeout(opts.Agent.ProgressNoImprovementTimeout)
+		noImpTimeout, _ := ParseAgentTimeout(opts.Agent.Progress.NoImprovement)
 		if noImpTimeout == 0 {
 			noImpTimeout = DefaultProgressNoImprovementTimeout
 		}
@@ -1230,8 +1230,8 @@ func renderRunnerInvocation(opts HarnessOpts, substCtx *SubstContext, promptText
 		substCtx.Prompt = promptText
 	}
 
-	argv := SubstituteArgv(opts.Agent.Command, substCtx)
-	env := SubstituteEnv(opts.Agent.Env, substCtx)
+	argv := SubstituteArgv(harnessTextArgs(opts.Agent.Argv), substCtx)
+	env := SubstituteEnv(harnessTextEnv(opts.Agent.Env), substCtx)
 	if env == nil {
 		env = make(map[string]string)
 	}

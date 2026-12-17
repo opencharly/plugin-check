@@ -129,19 +129,7 @@ func (c *CheckRunLocalCmd) Run() error {
 		fmt.Fprintf(os.Stderr, "harness: generated %d per-run nonce(s): %v\n", len(nonces), names)
 	}
 
-	// AI selection — iterate.Agent is the eligible list; --agent picks one.
-	aiName := c.Agent
-	if aiName == "" {
-		switch len(iterate.Agent) {
-		case 1:
-			aiName = iterate.Agent[0]
-		case 0:
-			return fmt.Errorf("iterate entity %q has empty agent: list", c.Score)
-		default:
-			return fmt.Errorf("iterate entity %q has multiple eligible agents (%v); pass --agent NAME", c.Score, iterate.Agent)
-		}
-	}
-	ai, err := resolveAgentSpec(cmdExec, cmdCtx, reply.AgentBodies, aiName)
+	aiName, ai, err := readIterateHarness(reply.Project, &iterate, c.Score, c.Agent)
 	if err != nil {
 		return err
 	}

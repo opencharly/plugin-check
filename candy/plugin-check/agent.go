@@ -27,7 +27,7 @@ import (
 )
 
 // AgentOutputFormatStreamJSON is the explicit non-default value of
-// AgentExecSpec.OutputFormat (the default "" is the plain format).
+// Harness.OutputFormat (the default "" is the plain format).
 const AgentOutputFormatStreamJSON = "stream-json"
 
 // DefaultProgressCheckInterval / DefaultProgressNoImprovementTimeout are the
@@ -89,13 +89,13 @@ func (v VersionResult) String() string {
 // Failure is NOT fatal — the loop carries on and records it under agent_version:.
 func CaptureVersion(
 	ctx context.Context,
-	ai *spec.AgentExecSpec,
+	ai *spec.Harness,
 	run func(ctx context.Context, argv []string) (string, string, error),
 ) VersionResult {
 	if len(ai.VersionCommand) == 0 {
 		return VersionResult{Error: "version_command: not configured"}
 	}
-	stdout, stderr, err := run(ctx, ai.VersionCommand)
+	stdout, stderr, err := run(ctx, harnessTextArgs(ai.VersionCommand))
 	if err != nil {
 		msg := err.Error()
 		if s := strings.TrimSpace(stderr); s != "" {
@@ -112,7 +112,7 @@ func CaptureVersion(
 
 // LocalCaptureVersion runs the version command on the host directly (for a
 // host-target iterate sandbox).
-func LocalCaptureVersion(ctx context.Context, ai *spec.AgentExecSpec) VersionResult {
+func LocalCaptureVersion(ctx context.Context, ai *spec.Harness) VersionResult {
 	return CaptureVersion(ctx, ai, func(ctx context.Context, argv []string) (string, string, error) {
 		if len(argv) == 0 {
 			return "", "", errors.New("argv empty")
