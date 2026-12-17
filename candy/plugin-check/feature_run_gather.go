@@ -13,11 +13,8 @@ package check
 // build-scope feature-box in the sibling file) live plugin-side; the former in-core BoxFeatureRunCmd
 // + hostFeatureBox are DELETED.
 //
-// The agent-grader resolve reuses agent.go's EXISTING resolveAgentSpec (already the
-// synccreds.go/runlocal.go call pattern for this exact catalog→exec-spec resolve, over
-// Executor.InvokeProvider — R3, no duplicate second copy) fed rp.AgentBodies, the resolved-project
-// envelope's projection of the catalog the deleted core-side grader-catalog resolver used to read
-// via uf.PluginKinds["agent"].
+// The grader reads the already-resolved harness body from the project
+// envelope. No second resolver call or legacy kind is involved.
 
 import (
 	"context"
@@ -35,7 +32,7 @@ import (
 )
 
 // pluginCheckRunFeatureLive is the "feature-live" mode: deploy-scope ADE acceptance against the
-// running deployment req.Name, wiring the host-side agent grader (agent.go's resolveAgentSpec)
+// running deployment req.Name, wiring the host-side agent grader (the projected harness template)
 // unless req.NoAgent. The port of the former core hostFeatureLive, mirroring
 // live_gather.go's pluginCheckLivePod's pod-venue construction (this mode is always a pod/
 // container deployment — the core original never classified vm/local/group here either).
@@ -72,7 +69,7 @@ func featureLiveArm(tree map[string]spec.DeployNode, name string) string {
 
 // pluginCheckRunFeatureLivePod is the pod (running-container) arm of the feature-live mode:
 // deploy-scope ADE acceptance against the running container req.Name, wiring the host-side
-// agent grader (agent.go's resolveAgentSpec) unless req.NoAgent. The port of the former core
+// agent grader (the projected harness template) unless req.NoAgent. The port of the former core
 // hostFeatureLive, mirroring live_gather.go's pluginCheckLivePod's pod-venue construction.
 func pluginCheckRunFeatureLivePod(ex *sdk.Executor, ctx context.Context, rp *spec.ResolvedProject, tree map[string]spec.DeployNode, dir string, req spec.CheckRunRequest) (kit.CheckRunReply, error) {
 	engine, containerName, err := resolveBedContainer(ctx, req.Name, req.Instance)
@@ -108,7 +105,7 @@ func pluginCheckRunFeatureLivePod(ex *sdk.Executor, ctx context.Context, rp *spe
 	env = withRunVars(env, req.Vars)
 	var grader kit.StepGrader
 	if !req.NoAgent {
-		ai, aerr := resolveAgentSpec(ex, ctx, rp.AgentBodies, req.Agent)
+		_, ai, aerr := readHarnessTemplate(rp.Templates.ByKind("harness"), req.Agent)
 		if aerr != nil {
 			return kit.CheckRunReply{}, aerr
 		}
@@ -207,7 +204,7 @@ func pluginCheckRunFeatureLiveVM(ex *sdk.Executor, ctx context.Context, rp *spec
 	defer kit.CloseHostCleanups(hostCleanups)
 	var grader kit.StepGrader
 	if !req.NoAgent {
-		ai, aerr := resolveAgentSpec(ex, ctx, rp.AgentBodies, req.Agent)
+		_, ai, aerr := readHarnessTemplate(rp.Templates.ByKind("harness"), req.Agent)
 		if aerr != nil {
 			return kit.CheckRunReply{}, aerr
 		}
