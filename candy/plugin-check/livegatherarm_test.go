@@ -8,7 +8,7 @@ import (
 
 // TestLiveGatherArm_LocalLeafWins pins the arm a dotted name takes: a `local:` member nested in a
 // `vm:` is gathered by the LOCAL arm, which reads the member's own `plan:` and runs it on the
-// root's chain, never by the VM arm that resolves no steps for it (opencharly/plugin-check#191).
+// root's chain; the VM arm takes the root itself.
 func TestLiveGatherArm_LocalLeafWins(t *testing.T) {
 	member := spec.DeployNode{Target: "local"}
 	tree := stampTestDescents(map[string]spec.DeployNode{

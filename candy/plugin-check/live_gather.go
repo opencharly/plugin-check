@@ -103,9 +103,8 @@ const (
 // liveGatherArm returns the arm that gathers `name`'s live plan. A `local:` LEAF decides before
 // its parent's venue does: a `local:` node nested in a `vm:` applies its candies to that venue,
 // and its own `plan:` is the acceptance spec that runs there. `checkLocalTarget` dispatches on
-// the resolved leaf's venue (opencharly/plugin-check#86); `checkVmTarget` still falls back to the
-// ROOT's venue for a dotted name whose leaf is not ssh, so testing the VM arm first gathered a
-// `local:` member as the VM and resolved its plan to nothing (opencharly/plugin-check#191).
+// the resolved leaf's venue; `checkVmTarget` falls back to the ROOT's venue for a dotted name
+// whose leaf is not ssh, so the local arm is decided before the VM arm.
 func liveGatherArm(tree map[string]spec.DeployNode, name string) string {
 	if isKubeVirtNode(tree, name) {
 		return armKubeVirt
