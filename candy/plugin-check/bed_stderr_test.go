@@ -138,22 +138,24 @@ func TestWriteBedSummaryRecordsTheDriverVersion(t *testing.T) {
 // while the capture is installed land in the run dir, bytes written after it is torn down do not,
 // and the operator's own stderr keeps receiving them throughout (it is a tee, not a redirection).
 //
-// It writes through os.Stderr deliberately. os.Stderr IS fd 2, which is the capture point — a
-// reassignment of the os.Stderr VARIABLE would miss the Go runtime's own panic and fatal-error
-// output, so a test that wrote to a re-pointed variable would be testing the wrong mechanism.
+// It writes through a File opened on fd 2 deliberately: the capture point is the DESCRIPTOR, and
+// the testing package points os.Stderr at os.Stdout under -test.v=test2json, so the os.Stderr
+// variable is not fd 2 in a `go test -json` run (the Go runtime's own panic and fatal-error
+// output goes straight to fd 2 either way).
 func TestBedStderrCaptureMirrorsAndRestores(t *testing.T) {
 	dir := t.TempDir()
+	fd2 := os.NewFile(2, "stderr")
 	c := startBedStderrCapture(dir)
 	if c == nil {
 		t.Fatal("startBedStderrCapture returned nil for a writable run dir")
 	}
 	const during = "charly-bed-stderr-mirror-sentinel-during\n"
-	if _, err := os.Stderr.WriteString(during); err != nil {
+	if _, err := fd2.WriteString(during); err != nil {
 		t.Fatalf("writing the sentinel to stderr: %v", err)
 	}
 	c.close()
 	const after = "charly-bed-stderr-mirror-sentinel-after\n"
-	if _, err := os.Stderr.WriteString(after); err != nil {
+	if _, err := fd2.WriteString(after); err != nil {
 		t.Fatalf("writing to stderr after the capture: %v", err)
 	}
 
@@ -324,7 +326,9 @@ func TestBedStderrCaptureCloseIsBoundedWhenAChildInheritsFd2(t *testing.T) {
 		t.Fatal("startBedStderrCapture returned nil for a writable run dir")
 	}
 	child := exec.Command("sleep", "30")
-	child.Stderr = os.Stderr // inherits the pipe's write end — fd 2 IS the pipe right now
+	// A File on fd 2, not os.Stderr: under -test.v=test2json the testing package points os.Stderr
+	// at os.Stdout, and the child must inherit the capture PIPE's write end that fd 2 holds now.
+	child.Stderr = os.NewFile(2, "stderr")
 	if err := child.Start(); err != nil {
 		t.Fatalf("starting the fd-2-holding child: %v", err)
 	}

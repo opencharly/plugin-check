@@ -69,7 +69,6 @@ check-nonhost-leaf:
       It is deliberately NOT a template (a local body carrying a member decodes as a deploy node),
       so it exists only to be the dotted name's ROOT: `check-nonhost-leaf.check-nonhost-leaf-pod`
       resolves a container-venue LEAF under a host-venue root.
-    candy: []
     check-nonhost-leaf-pod:
       pod:
         description: the NON-host LEAF — a container-venue member under a host root, never started
