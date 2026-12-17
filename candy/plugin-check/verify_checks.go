@@ -92,12 +92,12 @@ func verifyChecksRunPlan(ex *sdk.Executor, ctx context.Context, venueExec spec.D
 	// Append the per-host overlay entry's plan (relocated from the former core
 	// runLocalDeployScopePlan — see the header). DeployKey(box, instance) with the bare-image
 	// fallback, the SAME precedence the core read used.
-	plan := in.Step
+	plan := in.Plan
 	if dc, derr := loaderkit.LoadHostDeployConfigViaExecutor(ctx, ex); derr == nil && dc != nil {
 		if entry, ok := dc.Deploy[spec.DeployKey(in.Box, in.Instance)]; ok {
-			plan = append(plan, entry.Step...)
+			plan = append(plan, entry.Plan...)
 		} else if entry, ok := dc.Deploy[in.Box]; ok {
-			plan = append(plan, entry.Step...)
+			plan = append(plan, entry.Plan...)
 		}
 	}
 	resolver := kit.NewRuntimeCheckVarResolver(map[string]string{
@@ -126,7 +126,7 @@ func verifyChecksRunPlan(ex *sdk.Executor, ctx context.Context, venueExec spec.D
 		HostVars:       hostVars,
 		TargetResolver: pluginVenueResolver(ex, ctx, in.Dir, in.Instance),
 	}, declaredVocabularyFor(ex, ctx, in.Dir))
-	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: "local:" + in.Box, Step: plan}}}
+	set := &kit.LabelDescriptionSet{Deploy: []kit.LabeledDescription{{Origin: "local:" + in.Box, Plan: plan}}}
 	return kit.RunPlan(ctx, runner, set, false)
 }
 

@@ -31,8 +31,8 @@ import (
 const scoredPlanOrigin = "plan"
 
 // isScored reports whether a step is a scored success criterion (check: or
-// agent-check:).
-func isScored(s spec.Step) bool { return s.Check != "" || s.AgentCheck != "" }
+// harness_check:).
+func isScored(s spec.Step) bool { return s.Check != "" || s.HarnessCheck != "" }
 
 // ---------------------------------------------------------------------------
 // `charly check box --format yaml` parser
